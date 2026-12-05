@@ -113,7 +113,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .cfgrow input[type=checkbox]{accent-color:var(--entry)}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 </style>
-<!-- built 2026-12-05 06:13 -->
+<!-- built 2026-12-05 15:11 -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -329,7 +329,9 @@ function predict(b, model) {
 function blank() {
   const m = {};
   for (const h of HZS) m[h] = { open: null, settled: [], preds: [], calib: [] };
-  return { hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 44.5, vhi: 54.5 }, own: { id: TAB, ts: 0 }, m };
+  // 提醒线要跟做多/做空线拉开相同的提前量（1.31pp），不能只在一侧提前。
+  // 旧默认 44.5 只比做空线 44.19 高 0.31pp，导致做空几乎不响 —— 见 loadState 的迁移。
+  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5 }, own: { id: TAB, ts: 0 }, m };
 }
 let S = blank(), readonly = false;
 function loadState() {
@@ -339,6 +341,12 @@ function loadState() {
     const o = JSON.parse(raw);
     const st = blank();
     if (o.cfg) Object.assign(st.cfg, o.cfg);
+    // 提醒线迁移：旧默认 44.5/54.5 两条线不对称（做多线前留 1.31pp、做空线前只留
+    // 0.31pp），做空几乎不响。只在「从没动过这两个数」时迁，用户自己设过的不碰。
+    if (o.cfgv == null && st.cfg.vlo === 44.5 && st.cfg.vhi === 54.5) {
+      st.cfg.vlo = 45.5;
+      st.migrated = 'vlo-45.5';
+    }
     if (o.hz != null && HZS.includes(Number(o.hz))) st.hz = Number(o.hz);
     if (o.own) st.own = o.own;
     for (const h of HZS) {
@@ -582,7 +590,14 @@ function paintVbtn() {
   const last = voiceLastGlobal
     ? new Date(voiceLastGlobal).toLocaleTimeString('zh-CN', { hour12: false })
     : '还没播过';
+  // 两条线各自离「真正出手线」还有多远 —— 差得太多就会只响一边
+  const MM = MODELS[S.hz];
+  const gapHi = MM ? (longLine(MM) * 100 - S.cfg.vhi) : NaN;
+  const gapLo = MM ? (S.cfg.vlo - shortLine(MM) * 100) : NaN;
   b.title = `P ≤ ${S.cfg.vlo}% 或 ≥ ${S.cfg.vhi}% 时播报（要在区内连续 ${VOICE_HOLD / 1000} 秒才算到达）`
+    + (Number.isFinite(gapHi) && Number.isFinite(gapLo)
+      ? `\n提前量：距做多线 ${gapHi.toFixed(2)}pp、距做空线 ${gapLo.toFixed(2)}pp`
+      : '')
     + `\n上次播报：${last}`
     + (voiceUnlocked ? '' : '\n浏览器还没放开声音，点一下页面任意位置即可解锁');
 }
@@ -920,9 +935,12 @@ function refreshDetail() {
   const tp = todayPnl(L), cap = S.cfg.dayCap;
   $('bn-cap').className = 'banner bad' + (cap > 0 && tp <= -cap ? ' show' : '');
   if (cap > 0 && tp <= -cap) $('bn-cap').textContent = `今日该档已亏 ${tp.toFixed(1)}U，触及上限 ${cap}U，今日自动停止开仓（账面记录照常结算）。`;
-  $('cfg-note').innerHTML = cap > 0
+  $('cfg-note').innerHTML = (cap > 0
     ? `今日该档盈亏 <b class="${tp >= 0 ? 'r' : 'g'}">${tp >= 0 ? '+' : ''}${tp.toFixed(1)}U</b> / 上限 −${cap}U。触发后当日不再开新仓。`
-    : '日亏上限设为 0 表示不限制。';
+    : '日亏上限设为 0 表示不限制。')
+    + (S.migrated === 'vlo-45.5'
+      ? '<br><b class="w">做空提醒线已从 44.5% 调到 45.5%</b>：原来它离做空线只有 0.31pp，几乎不可能被触发，所以只听到做多。'
+      : '');
   $('cfg-stake').value = S.cfg.stake;
   $('cfg-cap').value = S.cfg.dayCap;
   $('cfg-gate').checked = !!S.cfg.gate;
@@ -1008,7 +1026,7 @@ $('cfg-gate').onchange = e => { S.cfg.gate = e.target.checked; save(); refreshDe
 // 语音阈值：任何一侧都在 1–99 之间，且不许对调（对调等于永远不触发）
 const clampPct = v => Math.min(99, Math.max(1, Math.round(Number(v) * 10) / 10));
 $('cfg-vlo').onchange = e => {
-  S.cfg.vlo = clampPct(e.target.value || 44.5);
+  S.cfg.vlo = clampPct(e.target.value || 45.5);
   if (S.cfg.vlo >= S.cfg.vhi) S.cfg.vhi = clampPct(S.cfg.vlo + 0.5);
   save(); refreshDetail();
 };
