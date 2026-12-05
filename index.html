@@ -113,7 +113,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .cfgrow input[type=checkbox]{accent-color:var(--entry)}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 </style>
-<!-- built 2026-12-05 15:11 -->
+<!-- built 2026-12-05 15:48 -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -179,7 +179,9 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <span style="color:var(--muted)">语音播报</span>
           <label>P ≤ <input type="number" id="cfg-vlo" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label>或 ≥ <input type="number" id="cfg-vhi" min="1" max="99" step="0.5" style="width:66px"> %</label>
+          <label><input type="checkbox" id="cfg-posw"> 位置提醒</label>
         </div>
+        <div class="note" id="pos-note" style="margin-top:6px"></div>
         <div class="note" id="cfg-note"></div>
       </div>
       <div class="card">
@@ -331,7 +333,7 @@ function blank() {
   for (const h of HZS) m[h] = { open: null, settled: [], preds: [], calib: [] };
   // 提醒线要跟做多/做空线拉开相同的提前量（1.31pp），不能只在一侧提前。
   // 旧默认 44.5 只比做空线 44.19 高 0.31pp，导致做空几乎不响 —— 见 loadState 的迁移。
-  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5 }, own: { id: TAB, ts: 0 }, m };
+  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true }, own: { id: TAB, ts: 0 }, m };
 }
 let S = blank(), readonly = false;
 function loadState() {
@@ -347,6 +349,9 @@ function loadState() {
       st.cfg.vlo = 45.5;
       st.migrated = 'vlo-45.5';
     }
+    // 位置提醒是后加的开关：老存档里没有这个字段，按默认打开处理，
+    // 不然后来的人一升级就静悄悄少了一半提醒。
+    if (o.cfg && o.cfg.posw == null) st.cfg.posw = true;
     if (o.hz != null && HZS.includes(Number(o.hz))) st.hz = Number(o.hz);
     if (o.own) st.own = o.own;
     for (const h of HZS) {
@@ -582,6 +587,37 @@ function checkVoice(h, p) {
   }, VOICE_HOLD);
 }
 
+// ── 位置提醒：和概率线完全独立的一条 ────────────────────────────────────
+// 概率线管「值有多极端」，它管「价格站在最近一小时区间的哪一头」。
+// 阈值不是随手拍的，是拿最近 145 天实测定出来的（详见 使用说明.md）：
+//   贴顶 98%（回落到 75% 才重新上膛）：之后 10 分钟下跌占 58.2%，基准 50.5%，约 1.5 次/天
+//   贴底 5%（回到 30% 才重新上膛）   ：之后 10 分钟上涨占 60.1%，约 1.5 次/天
+// 反面教材：把条件写成「连续 20 分钟贴顶」只有 45.1%，是反向指标 —— 高位盘久了反而爱继续涨。
+const POS_TOP = 0.98, POS_TOP_RE = 0.75, POS_BOT = 0.05, POS_BOT_RE = 0.30;
+const POS_GAP = 900000;        // 顶底共用 15 分钟冷却，避免在 98% 上下抖动时连珠炮
+let posZone = 'mid', posInit = false, posLastAt = 0;
+let livePos = null;            // 盘中那根没收盘的 K 线算出来的位置
+// 位置是全局的（三档共用同一条 60 根区间），所以只播一次，不带档位前缀。
+function checkPos(pos) {
+  if (pos == null || !Number.isFinite(pos) || !S.cfg.posw) return;
+  // 迟滞：贴顶之后必须真的回落到 75% 以下才允许下一次播报，贴底同理
+  if (posZone === 'top' && pos < POS_TOP_RE) posZone = 'mid';
+  else if (posZone === 'bot' && pos > POS_BOT_RE) posZone = 'mid';
+  const z = pos >= POS_TOP ? 'top' : pos <= POS_BOT ? 'bot' : null;
+  if (!posInit) { posInit = true; posZone = z || 'mid'; return; }   // 刚打开页面只定位，不响
+  if (!z || posZone === z) return;
+  posZone = z;
+  const now = Date.now();
+  if (now - posLastAt < POS_GAP) return;
+  posLastAt = now;
+  const pp = Math.round(pos * 100);
+  speakLater(z === 'top'
+    ? `价格贴住最近一小时高点 ${pp}%，高位注意回落`
+    : `价格贴住最近一小时低点 ${pp}%，低位注意反弹`);
+  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos' });
+  paintVbtn();
+}
+
 function paintVbtn() {
   const b = $('vbtn');
   if (!b) return;
@@ -598,6 +634,9 @@ function paintVbtn() {
     + (Number.isFinite(gapHi) && Number.isFinite(gapLo)
       ? `\n提前量：距做多线 ${gapHi.toFixed(2)}pp、距做空线 ${gapLo.toFixed(2)}pp`
       : '')
+    + (S.cfg.posw
+      ? `\n位置提醒：贴住最近一小时高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报，不看概率`
+      : '\n位置提醒：已关闭')
     + `\n上次播报：${last}`
     + (voiceUnlocked ? '' : '\n浏览器还没放开声音，点一下页面任意位置即可解锁');
 }
@@ -635,6 +674,13 @@ function paintVlog() {
   const rows = vlog.slice(-VLOG_SHOW).reverse();
   ul.innerHTML = rows.map(x => {
     const t = new Date(x.t).toLocaleTimeString('zh-CN', { hour12: false });
+    // 两类记录混在一个列表里：概率提醒带档位，位置提醒不带（它是三档共用的）
+    if (x.kind === 'pos') {
+      const top = x.z === 'top';
+      return `<li><span class="m">${t}</span><span class="m">位置</span>`
+        + `<span class="${top ? 'r' : 'g'}">${top ? '贴顶' : '贴底'} ${Math.round(x.p * 100)}%</span>`
+        + `<span class="m">${top ? '注意回落' : '注意反弹'}</span></li>`;
+    }
     const up = x.z === 'hi';
     return `<li><span class="m">${t}</span><span class="m">${x.h}m</span>`
       + `<span class="${up ? 'r' : 'g'}">P ${(x.p * 100).toFixed(1)}%</span>`
@@ -819,6 +865,7 @@ function livePredict(d) {
   if (!fv.every(Number.isFinite)) return;
 
   for (const h of HZS) liveP[h] = prob(MODELS[h], predict(binRow(fv, MODELS[h]), MODELS[h]));
+  livePos = fv[7];          // 价在最近 60 根区间的位置，位置提醒用它（比定稿值新一分钟）
   liveAt = Date.now();
   paintLive();
 }
@@ -839,6 +886,8 @@ function paintP(h) {
   const p = isLive ? lp : pf;
   shownP[h] = p;
   checkVoice(h, p);                               // 播报口径 = 显示口径，不会再各说各话
+  // 位置提醒跟概率无关，三档共用一条，所以放在这里由它自己去重
+  checkPos(livePos != null && Date.now() - liveAt < 5000 ? livePos : (feats ? feats[7] : null));
 
   const el = $('pv-' + h);
   if (el) el.innerHTML = (p == null ? '--' : (p * 100).toFixed(2)) + '<small>P(涨)' + (isLive ? '·盘中' : '') + '</small>';
@@ -946,6 +995,13 @@ function refreshDetail() {
   $('cfg-gate').checked = !!S.cfg.gate;
   $('cfg-vlo').value = S.cfg.vlo;
   $('cfg-vhi').value = S.cfg.vhi;
+  $('cfg-posw').checked = !!S.cfg.posw;
+  const pn = $('pos-note');
+  if (pn) {
+    pn.innerHTML = S.cfg.posw
+      ? `位置提醒独立于上面两条线：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报一次，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。`
+      : '位置提醒已关闭：高位只靠概率线（≥ 上面那条）判断，不再单独播报。';
+  }
   paintVbtn();
 
   const edges = [0, 0.45, 0.5, 0.53, 0.56, 0.59, 1.01];
@@ -1022,6 +1078,12 @@ $('power').onclick = () => {
 $('cfg-stake').onchange = e => { S.cfg.stake = Math.max(1, Number(e.target.value) || 1); save(); refreshDetail(); };
 $('cfg-cap').onchange = e => { S.cfg.dayCap = Math.max(0, Number(e.target.value) || 0); save(); refreshDetail(); };
 $('cfg-gate').onchange = e => { S.cfg.gate = e.target.checked; save(); refreshDetail(); };
+$('cfg-posw').onchange = e => {
+  S.cfg.posw = e.target.checked;
+  // 重开时把位置状态复位，免得关掉期间攒下的「在区内」状态让下一次开就直接响
+  posZone = 'mid'; posInit = false; posLastAt = 0;
+  save(); refreshDetail();
+};
 
 // 语音阈值：任何一侧都在 1–99 之间，且不许对调（对调等于永远不触发）
 const clampPct = v => Math.min(99, Math.max(1, Math.round(Number(v) * 10) / 10));
