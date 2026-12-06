@@ -114,7 +114,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-05 16:58Z -->
+<!-- built 2026-12-06 05:56Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -131,6 +131,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 
   <div class="banner warn" id="bn-fresh"></div>
   <div class="banner warn" id="bn-tab"></div>
+  <div class="banner warn" id="bn-voice"></div>
   <div class="banner bad" id="bn-cap"></div>
 
   <div class="hzgrid" id="hzgrid"></div>
@@ -181,6 +182,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <label>P ≤ <input type="number" id="cfg-vlo" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label>或 ≥ <input type="number" id="cfg-vhi" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label><input type="checkbox" id="cfg-posw"> 位置提醒</label>
+          <button class="vcls" id="vtest" style="margin-left:auto">试听</button>
         </div>
         <div class="note" id="pos-note" style="margin-top:6px"></div>
         <div class="note" id="cfg-note"></div>
@@ -216,7 +218,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-06 00:58　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-06 13:56　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -508,34 +510,75 @@ setInterval(async () => {
 const VOICE_HOLD = 3000;
 const VOICE_GAP = 90000;
 let zhVoice = null, voiceUnlocked = false, gestureUnlockedAt = 0;
+// 手机端不出声，九成是 iOS 的这两条硬规则（跟代码写得对不对无关）：
+//   1. speak() 必须由一次用户手势触发过，否则静默失败 —— 打开页面干看着，永远不会有声；
+//   2. 手机侧边静音开关打开时，speechSynthesis 走的是 ambient 路由，照样没声。
+// 第 2 条能用 navigator.audioSession.type='playback'（iOS 16.4+）把路由改成播放，绕过去。
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+const SPEECH_OK = 'speechSynthesis' in window;
+function setAudioSession() {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+}
 function pickVoice() {
   try {
     const vs = speechSynthesis.getVoices() || [];
     zhVoice = vs.find(v => /^zh[_-]?CN/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || null;
   } catch (e) {}
 }
-if ('speechSynthesis' in window) {
+if (SPEECH_OK) {
   pickVoice();
   speechSynthesis.onvoiceschanged = pickVoice;   // Chrome 首次返回空数组，要等这个事件
 }
 
+// 兜底提示音：拿不到语音合成（微信内置浏览器、部分安卓 WebView 就是这样）时至少响两声，
+// 总比一点动静都没有强。AudioContext 必须在手势里创建，否则之后 resume 不回来。
+let actx = null;
+function beep() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!actx) actx = new AC();
+    if (actx.state === 'suspended') { actx.resume(); }
+    const t0 = actx.currentTime;
+    [880, 1320].forEach((f, k) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const at = t0 + k * 0.17;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.15);
+      o.connect(g); g.connect(actx.destination);
+      o.start(at); o.stop(at + 0.16);
+    });
+  } catch (e) {}
+}
+
 // Safari 和部分 Chrome 要求先有一次用户手势才肯出声，否则 speak() 静默失败。
-// 用一段 0 音量的空话解锁，顺便 resume 一下偶尔会卡在 paused 的引擎。
+// 解锁必须念一句「有内容」的话：空串在 iOS 上被当成没播，等于没解锁（旧版就是这么写的）。
 function unlockVoice() {
-  if (!('speechSynthesis' in window)) return;
+  setAudioSession();
   if (!voiceUnlocked) {
     voiceUnlocked = true;
     gestureUnlockedAt = Date.now();
     try {
-      const u = new SpeechSynthesisUtterance('');
-      u.volume = 0; u.lang = 'zh-CN';
-      speechSynthesis.speak(u);
-      speechSynthesis.resume();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !actx) actx = new AC();       // 手势里建，之后才 resume 得动
+      if (actx && actx.state === 'suspended') actx.resume();
+    } catch (e) {}
+    try {
+      if (SPEECH_OK) {
+        const u = new SpeechSynthesisUtterance('语音');
+        u.volume = 0.01; u.rate = 2; u.lang = 'zh-CN';   // 几乎听不见，只为了让引擎真的启动一次
+        speechSynthesis.speak(u);
+        speechSynthesis.resume();
+      }
     } catch (e) {}
   }
   paintVbtn();
 }
 addEventListener('pointerdown', unlockVoice);
+addEventListener('touchstart', unlockVoice, { passive: true });
 addEventListener('keydown', unlockVoice);
 
 let speakBuf = [], speakTimer = null;
@@ -544,9 +587,10 @@ function speakLater(text) {
   if (speakTimer) return;
   speakTimer = setTimeout(() => {
     const parts = speakBuf; speakBuf = []; speakTimer = null;
+    if (!SPEECH_OK) { beep(); return; }       // 微信内置浏览器之类：退化成两声提示音
     try {
-      if (!('speechSynthesis' in window)) return;
-      speechSynthesis.cancel();               // 引擎偶尔卡在 paused，先清一次
+      // 只在真的还在念的时候才 cancel —— iOS 上「cancel 紧跟 speak」容易把后一句吞掉
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(parts.join('；'));
       u.lang = 'zh-CN';
       u.rate = 1.15;
@@ -554,7 +598,7 @@ function speakLater(text) {
       speechSynthesis.speak(u);
       if (!voiceUnlocked) { voiceUnlocked = true; gestureUnlockedAt = Date.now(); }
       paintVbtn();
-    } catch (e) {}
+    } catch (e) { beep(); }
   }, 400);
 }
 
@@ -641,6 +685,23 @@ function paintVbtn() {
       : '\n位置提醒：已关闭')
     + `\n上次播报：${last}`
     + (voiceUnlocked ? '' : '\n浏览器还没放开声音，点一下页面任意位置即可解锁');
+
+  // 手机端最常见的问题不是"功能没做"，而是这两件事没人告诉他。
+  // 所以把它顶到页面最上面，别让人对着一个静悄悄的手机猜。
+  const bv = $('bn-voice');
+  if (bv) {
+    let msg = '';
+    if (S.cfg.voice && !SPEECH_OK) {
+      msg = '这个浏览器不支持语音合成（微信内置浏览器常见）。提醒已经改成两声提示音，但不是完整播报 —— '
+        + '想听语音请用 Safari 或 Chrome 打开同一网址。';
+    } else if (S.cfg.voice && !voiceUnlocked) {
+      msg = IS_IOS
+        ? 'iOS 规定：必须先点一下屏幕，网页才允许出声（点哪里都行）。点了还没声音，就检查手机侧边的<b>静音开关</b>和音量。'
+        : '浏览器还没放开声音：点一下屏幕任意位置即可解锁，之后提醒会自动播报。';
+    }
+    bv.className = 'banner warn' + (msg ? ' show' : '');
+    if (msg) bv.innerHTML = msg;
+  }
 }
 
 // ── 语音提醒记录 ────────────────────────────────────────────────────────
@@ -1085,6 +1146,21 @@ $('cfg-posw').onchange = e => {
   // 重开时把位置状态复位，免得关掉期间攒下的「在区内」状态让下一次开就直接响
   posZone = 'mid'; posInit = false; posLastAt = 0;
   save(); refreshDetail();
+};
+// 试听：手机上判断「到底是没解锁、还是静音开关、还是根本不出声」最快的办法。
+// 它本身也是一次用户手势，所以顺手把解锁做掉，并同步念一句（不能进 setTimeout，iOS 不认）。
+$('vtest').onclick = () => {
+  unlockVoice();
+  if (!SPEECH_OK) { beep(); return; }
+  try {
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(IS_IOS
+      ? '语音正常。如果还是听不到，请关掉手机侧边的静音开关'
+      : '语音正常，提醒已就绪');
+    u.lang = 'zh-CN'; u.rate = 1.15;
+    if (zhVoice) u.voice = zhVoice;
+    speechSynthesis.speak(u);
+  } catch (e) { beep(); }
 };
 
 // 语音阈值：任何一侧都在 1–99 之间，且不许对调（对调等于永远不触发）
