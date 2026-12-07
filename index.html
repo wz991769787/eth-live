@@ -114,7 +114,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-07 02:05Z -->
+<!-- built 2026-12-07 03:00Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -218,7 +218,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-07 10:05　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-07 11:00　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -247,7 +247,8 @@ async function getJ(path) {
   }
   throw last || new Error('no host');
 }
-const getK = () => getJ('/api/v3/klines?symbol=ETHUSDT&interval=1m&limit=1000');
+// 只取 500 根：WARM=300、最长窗口 240，再多就是白拉。之前 1000 根是移动端首屏的主要耗时。
+const getK = () => getJ('/api/v3/klines?symbol=ETHUSDT&interval=1m&limit=500');
 const getT = () => getJ('/api/v3/ticker/24hr?symbol=ETHUSDT');
 const getBar = t => getJ('/api/v3/klines?symbol=ETHUSDT&interval=1m&startTime=' + t + '&limit=1');
 
@@ -612,6 +613,10 @@ let voiceLastGlobal = 0;
 // p 传「当前显示的那个数」，不再固定用定稿值
 function checkVoice(h, p) {
   if (p == null) return;
+  // 走前验证没过的档位只显示不下单，也不该再念「接近做多线」—— 那是在催人下单。
+  // 60 分钟档连续两次 fail，之前却照样播报，属于漏网。
+  const MM = MODELS[h];
+  if (MM && MM.valid && MM.valid.verdict === 'fail') return;
   const first = !voiceSeen.has(h);   // 这个档位第一次露面：只记录位置，不播
   voiceSeen.add(h);
   const z = p >= S.cfg.vhi / 100 ? 'hi' : p <= S.cfg.vlo / 100 ? 'lo' : 'mid';
@@ -645,7 +650,8 @@ let posZone = 'mid', posInit = false, posLastAt = 0;
 let livePos = null;            // 盘中那根没收盘的 K 线算出来的位置
 // 位置是全局的（三档共用同一条 60 根区间），所以只播一次，不带档位前缀。
 function checkPos(pos) {
-  if (pos == null || !Number.isFinite(pos) || !S.cfg.posw) return;
+  // 位置是 0–1 的分位。越界的值（-1、1.5、NaN）一律当没有：不能让它既改状态又播报
+  if (pos == null || !Number.isFinite(pos) || pos < 0 || pos > 1 || !S.cfg.posw) return;
   // 迟滞：贴顶之后必须真的回落到 75% 以下才允许下一次播报，贴底同理
   if (posZone === 'top' && pos < POS_TOP_RE) posZone = 'mid';
   else if (posZone === 'bot' && pos > POS_BOT_RE) posZone = 'mid';
@@ -683,6 +689,7 @@ function paintVbtn() {
     + (S.cfg.posw
       ? `\n位置提醒：贴住最近一小时高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报，不看概率`
       : '\n位置提醒：已关闭')
+    + (MM && MM.valid && MM.valid.verdict === 'fail' ? '\n当前档位验证未通过，不参与播报' : '')
     + `\n上次播报：${last}`
     + (voiceUnlocked ? '' : '\n浏览器还没放开声音，点一下页面任意位置即可解锁');
 
