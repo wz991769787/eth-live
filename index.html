@@ -114,7 +114,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-07 03:00Z -->
+<!-- built 2026-12-07 04:31Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -182,9 +182,11 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <label>P ≤ <input type="number" id="cfg-vlo" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label>或 ≥ <input type="number" id="cfg-vhi" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label><input type="checkbox" id="cfg-posw"> 位置提醒</label>
+          <label><input type="checkbox" id="cfg-wake"> 屏幕常亮</label>
           <button class="vcls" id="vtest" style="margin-left:auto">试听</button>
         </div>
         <div class="note" id="pos-note" style="margin-top:6px"></div>
+        <div class="note" id="wake-note" style="margin-top:6px"></div>
         <div class="note" id="cfg-note"></div>
       </div>
       <div class="card">
@@ -218,7 +220,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-07 11:00　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-07 12:31　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -338,7 +340,7 @@ function blank() {
   for (const h of HZS) m[h] = { open: null, settled: [], preds: [], calib: [] };
   // 提醒线要跟做多/做空线拉开相同的提前量（1.31pp），不能只在一侧提前。
   // 旧默认 44.5 只比做空线 44.19 高 0.31pp，导致做空几乎不响 —— 见 loadState 的迁移。
-  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true }, own: { id: TAB, ts: 0 }, m };
+  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true, wake: true }, own: { id: TAB, ts: 0 }, m };
 }
 let S = blank(), readonly = false;
 function loadState() {
@@ -357,6 +359,8 @@ function loadState() {
     // 位置提醒是后加的开关：老存档里没有这个字段，按默认打开处理，
     // 不然后来的人一升级就静悄悄少了一半提醒。
     if (o.cfg && o.cfg.posw == null) st.cfg.posw = true;
+    // 屏幕常亮也是后加的：老存档默认打开（它就是为解决「手机上提醒迟到」而加的）
+    if (o.cfg && o.cfg.wake == null) st.cfg.wake = true;
     if (o.hz != null && HZS.includes(Number(o.hz))) st.hz = Number(o.hz);
     if (o.own) st.own = o.own;
     for (const h of HZS) {
@@ -577,6 +581,8 @@ function unlockVoice() {
     } catch (e) {}
   }
   paintVbtn();
+  // 顺手申请屏幕常亮：这是唯一保证「有用户手势 + 页面在前台」的时机
+  if (S.cfg.wake && wakeState !== 'on') requestWake();
 }
 addEventListener('pointerdown', unlockVoice);
 addEventListener('touchstart', unlockVoice, { passive: true });
@@ -603,6 +609,77 @@ function speakLater(text) {
   }, 400);
 }
 
+// ── 屏幕常亮：手机上「提醒迟到」八成不是代码慢，是页面被系统挂起了 ────────
+// iOS 和安卓都会在锁屏、切到别的 App 之后暂停网页的定时器与 WebSocket。
+// 那段时间页面根本不跑：不知道价格越线，自然也不会说话；解锁回来才一起补报。
+// Screen Wake Lock 能让屏幕不自动熄灭，页面就一直在前台 —— 这是网页能做的最多。
+// 按侧键主动锁屏照样会被挂起，那已经超出网页的能力范围（要真后台推送，得做成
+// 可安装的 PWA 并接 Web Push，还需要一台能从公网推到手机的服务，当前架构没有）。
+let wakeLock = null, wakeState = 'off';   // off | on | nosupport | denied | hidden | released
+function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+async function requestWake() {
+  if (!S.cfg.wake) { releaseWake(); wakeState = 'off'; renderWakeNote(); return; }
+  if (document.visibilityState !== 'visible') { wakeState = 'hidden'; renderWakeNote(); return; }
+  if (!('wakeLock' in navigator)) { wakeState = 'nosupport'; renderWakeNote(); return; }
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeState = 'on';
+    if (wakeLock.addEventListener) {
+      wakeLock.addEventListener('release', () => { wakeLock = null; if (wakeState === 'on') wakeState = 'released'; renderWakeNote(); });
+    }
+  } catch (e) {
+    wakeState = 'denied';      // 低电量模式、非 HTTPS、或系统拒绝
+  }
+  renderWakeNote();
+}
+
+// 回到前台时不要补报一串「刚才该响但没响」的提醒：重新定位，但不播。
+// 位置同样重新定位 —— 否则解锁那一刻会连着喊「贴顶」和「上穿」两条十分钟前的消息。
+function resyncVoice() {
+  for (const h of HZS) {
+    if (voiceTimer[h]) { clearTimeout(voiceTimer[h]); voiceTimer[h] = null; }
+    const p = shownP[h];
+    if (p == null) { voiceZone[h] = 'mid'; continue; }
+    voiceZone[h] = p >= S.cfg.vhi / 100 ? 'hi' : p <= S.cfg.vlo / 100 ? 'lo' : 'mid';
+    voiceSeen.add(h);
+  }
+  const cur = livePos != null && Date.now() - liveAt < 5000 ? livePos : (feats ? feats[7] : null);
+  if (cur != null && Number.isFinite(cur)) {
+    posZone = cur >= POS_TOP ? 'top' : cur <= POS_BOT ? 'bot' : 'mid';
+    posInit = true;
+  }
+}
+
+function renderWakeNote() {
+  const el = $('wake-note');
+  if (!el) return;
+  const stale = wsLast ? Math.round((Date.now() - wsLast) / 1000) : null;
+  const staleTxt = stale == null ? '' : `　·　最近一帧行情 ${stale} 秒前`;
+  let msg;
+  if (!S.cfg.wake) msg = '屏幕常亮已关闭：手机一锁屏，提醒就会停，解锁回来才补报。';
+  else if (wakeState === 'on') msg = '屏幕保持常亮：页面一直在前台，提醒不会被系统挂起。主动锁屏或切到别的 App 仍会暂停——这是手机系统的规则，网页做不到后台响。';
+  else if (wakeState === 'nosupport') msg = '这个浏览器不支持「屏幕常亮」（iOS 需 16.4 以上）。锁屏后提醒会暂停，请让页面停在前台。';
+  else if (wakeState === 'denied') msg = '系统拒绝了「屏幕常亮」，低电量模式最常见。关掉低电量模式后重新点一下页面。';
+  else if (wakeState === 'released') msg = '屏幕常亮被系统收回（常见于切到别的 App 再回来）。点一下页面重新申请。';
+  else if (wakeState === 'hidden') msg = '页面现在不在前台，提醒已暂停。';
+  else msg = '点一下页面以申请「屏幕常亮」。';
+  el.innerHTML = msg + staleTxt;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    requestWake();
+    resyncVoice();
+  } else {
+    for (const h of HZS) {
+      if (voiceTimer[h]) { clearTimeout(voiceTimer[h]); voiceTimer[h] = null; }
+    }
+    releaseWake();
+    wakeState = 'hidden';
+    renderWakeNote();
+  }
+});
+
 const voiceZone = {};      // 档位 → 'hi' | 'lo' | 'mid'
 const voiceTimer = {};     // 档位 → 确认中的定时器
 const voiceLastAt = {};    // 档位 → 上次播报时间
@@ -624,16 +701,29 @@ function checkVoice(h, p) {
   voiceZone[h] = z;
   if (voiceTimer[h]) { clearTimeout(voiceTimer[h]); voiceTimer[h] = null; }
   if (first || z === 'mid' || !S.cfg.voice) return;   // 首次定位 / 回中间区 / 静音，不播
+  const crossAt = Date.now();                          // 越线那一刻，用来量「迟到多久」
   voiceTimer[h] = setTimeout(() => {
     voiceTimer[h] = null;
     if (voiceZone[h] !== z || !S.cfg.voice) return;      // 这 3 秒内又走出去了，不算到达
     const now = Date.now();
     if (now - (voiceLastAt[h] || 0) < VOICE_GAP) return;  // 刚播过，别连珠炮
-    voiceLastAt[h] = now; voiceLastGlobal = now;
+    // 迟到 = 从越线到真的开口。正常情况下就是 VOICE_HOLD（3 秒）+ 播报缓冲 0.4 秒。
+    // 远大于这个数只有两种可能：主线程被挂起过（锁屏/切后台），或者行情断了。
+    // 超过 60 秒的提醒已经没有意义，宁可记一笔「过期没播」，也不要在用户解锁后
+    // 突然念一串十分钟前的消息 —— 那种提醒比不提醒更糟。
+    const lag = now - crossAt;
+    const stale = wsLast ? now - wsLast : null;
     const v = shownP[h] != null ? shownP[h] : p;
     const line = z === 'hi' ? S.cfg.vhi : S.cfg.vlo;
-    speakLater(`${h}分钟 ${(v * 100).toFixed(1)}，${z === 'hi' ? '上穿' : '下破'} ${line}，接近${z === 'hi' ? '做多' : '做空'}线`);
-    pushVoiceLog({ t: now, h, p: v, z, line });
+    if (lag > 60000) {
+      pushVoiceLog({ t: now, h, p: v, z, line, lag, stale, expired: true });
+      paintVbtn();
+      return;
+    }
+    voiceLastAt[h] = now; voiceLastGlobal = now;
+    speakLater(`${h}分钟 ${(v * 100).toFixed(1)}，${z === 'hi' ? '上穿' : '下破'} ${line}，接近${z === 'hi' ? '做多' : '做空'}线`
+      + (lag > 10000 ? '（补报，已经晚了一会儿）' : ''));
+    pushVoiceLog({ t: now, h, p: v, z, line, lag, stale });
     paintVbtn();
   }, VOICE_HOLD);
 }
@@ -666,7 +756,7 @@ function checkPos(pos) {
   speakLater(z === 'top'
     ? `价格贴住最近一小时高点 ${pp}%，高位注意回落`
     : `价格贴住最近一小时低点 ${pp}%，低位注意反弹`);
-  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos' });
+  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', lag: 0, stale: wsLast ? now - wsLast : null });
   paintVbtn();
 }
 
@@ -745,16 +835,22 @@ function paintVlog() {
   ul.innerHTML = rows.map(x => {
     const t = new Date(x.t).toLocaleTimeString('zh-CN', { hour12: false });
     // 两类记录混在一个列表里：概率提醒带档位，位置提醒不带（它是三档共用的）
+    // 迟到多久要写在记录里：这是「手机端不响/响得晚」唯一能自己量出来的数字。
+    // 正常就是 3 秒（确认窗）+ 0.4 秒（播报缓冲）；几十秒说明页面被系统挂起过。
+    const lag = Number(x.lag);
+    const lagTag = Number.isFinite(lag) && lag > 6000
+      ? `<span class="m">迟到 ${(lag / 1000).toFixed(1)}s</span>` : '';
+    const expTag = x.expired ? '<span class="m">已过期·未播</span>' : lagTag;
     if (x.kind === 'pos') {
       const top = x.z === 'top';
       return `<li><span class="m">${t}</span><span class="m">位置</span>`
         + `<span class="${top ? 'r' : 'g'}">${top ? '贴顶' : '贴底'} ${Math.round(x.p * 100)}%</span>`
-        + `<span class="m">${top ? '注意回落' : '注意反弹'}</span></li>`;
+        + `<span class="m">${top ? '注意回落' : '注意反弹'}</span>${expTag}</li>`;
     }
     const up = x.z === 'hi';
     return `<li><span class="m">${t}</span><span class="m">${x.h}m</span>`
       + `<span class="${up ? 'r' : 'g'}">P ${(x.p * 100).toFixed(1)}%</span>`
-      + `<span class="m">${up ? '上穿' : '下破'} ${Number(x.line).toFixed(1)}%</span></li>`;
+      + `<span class="m">${up ? '上穿' : '下破'} ${Number(x.line).toFixed(1)}%</span>${expTag}</li>`;
   }).join('');
   if (sub) {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
@@ -1066,6 +1162,7 @@ function refreshDetail() {
   $('cfg-vlo').value = S.cfg.vlo;
   $('cfg-vhi').value = S.cfg.vhi;
   $('cfg-posw').checked = !!S.cfg.posw;
+  $('cfg-wake').checked = !!S.cfg.wake;
   const pn = $('pos-note');
   if (pn) {
     pn.innerHTML = S.cfg.posw
@@ -1148,6 +1245,11 @@ $('power').onclick = () => {
 $('cfg-stake').onchange = e => { S.cfg.stake = Math.max(1, Number(e.target.value) || 1); save(); refreshDetail(); };
 $('cfg-cap').onchange = e => { S.cfg.dayCap = Math.max(0, Number(e.target.value) || 0); save(); refreshDetail(); };
 $('cfg-gate').onchange = e => { S.cfg.gate = e.target.checked; save(); refreshDetail(); };
+$('cfg-wake').onchange = e => {
+  S.cfg.wake = e.target.checked;
+  if (S.cfg.wake) requestWake(); else { releaseWake(); wakeState = 'off'; renderWakeNote(); }
+  save();
+};
 $('cfg-posw').onchange = e => {
   S.cfg.posw = e.target.checked;
   // 重开时把位置状态复位，免得关掉期间攒下的「在区内」状态让下一次开就直接响
@@ -1200,6 +1302,7 @@ setInterval(() => {
     const el = $('cd-' + h);
     if (el) el.innerHTML = `<span class="count">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`;
   }
+  renderWakeNote();     // 「最近一帧行情 N 秒前」要跟着秒数走
 }, 1000);
 
 // ── AI 解读 ─────────────────────────────────────────────────────────────
