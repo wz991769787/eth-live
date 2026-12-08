@@ -142,7 +142,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-08 09:54Z -->
+<!-- built 2026-12-08 10:46Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -280,7 +280,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-08 17:54　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-08 18:46　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -292,7 +292,7 @@ const AI_PUBLIC = {"at":1796609123728,"model":"deepseek-flash","ms":3975,"data":
 // 交易员研判快照：和上面一张卡同样的理由。静态托管上没有 /api/ai/trader，
 // 卡片原来会整块藏起来 —— 于是同一个页面在本地有 AI、在线上没有，两边内容对不上。
 // 构建时把最后一次研判烤进来，线上就也能看到，只是它不会自己更新，所以要把年龄写在脸上。
-const TRADER_SNAP = {"at":1796723657344,"ms":551451,"tokens":44994,"model":"deepseek-v4-pro","fast":false,"data":{"交易主管":{"方向":"偏多","时间尺度分钟":10,"上涨概率":51,"置信度":"低","一句话":"偏多但上涨概率51，未到55.56打平线。","核心逻辑":"选10Min：5/15Min MACD上行、RSI未超买。多头52、空头对应上涨50，等权51；风险官上限52，最终取51。30/60Min结构仍空，不选。","技术面":[{"观察":"摆动低点1434.45→1450.7抬高，现价近1小时区间82.7%","权重":"中"},{"观察":"15分钟MACD柱2.005且放大true，5分钟RSI14为63","权重":"中"},{"观察":"1小时MACD柱-1.516，4小时价距VWAP-2.629","权重":"强"},{"观察":"5分钟BOLL上轨1456.92，价在带内位置81.2","权重":"弱"}],"消息面":[{"观察":"Fidelity $340M ETF 消息距今73分钟","时效":"仍发酵"},{"观察":"Tornado Cash $44M 距今527分钟已消化","时效":"已消化"},{"观察":"恐贪指数7极度恐慌已计入","时效":"已消化"}],"资金面":["资金费率数据年龄11145分钟，过期无效","持仓量数据年龄3470分钟，过期无效"],"关键位":{"上方阻力":[1455.21,1456.92,1457.65],"下方支撑":[1450.7,1446.22,1446.17],"多头作废":1450.7,"空头作废":1457.65},"剧本":"现在不做。等回踩1450.7不破或放量涨破1457.65；若跌破1450.7，偏多逻辑作废。系统未出手，独立看法。","够不够下注":{"结论":"不够格","相对打平线":"押涨51 vs 55.56，差4.56个百分点","理由":"上涨概率51远低于55.56，10分钟动能不足以覆盖打平成本"},"最可能错在哪":"1小时/4小时空头压制，价格在1455.21-1457.65遇阻回落；盘口买墙42ETH变薄。","立刻认错的条件":["跌破1450.7（最近摆动低）"],"与系统模型的信号":"系统未出手"}},"score":{"已结算":6,"方向命中率":33.3,"平均Brier":0.259}};
+const TRADER_SNAP = {"at":1796723657344,"ms":551451,"tokens":44994,"model":"deepseek-v4-pro","fast":false,"data":{"交易主管":{"方向":"偏多","时间尺度分钟":10,"上涨概率":51,"置信度":"低","一句话":"偏多但上涨概率51，未到55.56打平线。","核心逻辑":"选10Min：5/15Min MACD上行、RSI未超买。多头52、空头对应上涨50，等权51；风险官上限52，最终取51。30/60Min结构仍空，不选。","技术面":[{"观察":"摆动低点1434.45→1450.7抬高，现价近1小时区间82.7%","权重":"中"},{"观察":"15分钟MACD柱2.005且放大true，5分钟RSI14为63","权重":"中"},{"观察":"1小时MACD柱-1.516，4小时价距VWAP-2.629","权重":"强"},{"观察":"5分钟BOLL上轨1456.92，价在带内位置81.2","权重":"弱"}],"消息面":[{"观察":"Fidelity $340M ETF 消息距今73分钟","时效":"仍发酵"},{"观察":"Tornado Cash $44M 距今527分钟已消化","时效":"已消化"},{"观察":"恐贪指数7极度恐慌已计入","时效":"已消化"}],"资金面":["资金费率数据年龄11145分钟，过期无效","持仓量数据年龄3470分钟，过期无效"],"关键位":{"上方阻力":[1455.21,1456.92,1457.65],"下方支撑":[1450.7,1446.22,1446.17],"多头作废":1450.7,"空头作废":1457.65},"剧本":"现在不做。等回踩1450.7不破或放量涨破1457.65；若跌破1450.7，偏多逻辑作废。系统未出手，独立看法。","够不够下注":{"结论":"不够格","相对打平线":"押涨51 vs 55.56，差4.56个百分点","理由":"上涨概率51远低于55.56，10分钟动能不足以覆盖打平成本"},"最可能错在哪":"1小时/4小时空头压制，价格在1455.21-1457.65遇阻回落；盘口买墙42ETH变薄。","立刻认错的条件":["跌破1450.7（最近摆动低）"],"与系统模型的信号":"系统未出手"}},"score":{"已结算":7,"方向命中率":28.6,"平均Brier":0.2591}};
 const HZS = Object.keys(MODELS).map(Number).sort((a, b) => a - b);
 const MF = HZS[0] ? MODELS[HZS[0]] : null;
 const NF = MF.names.length, NBIN = MF.nbin, BE = MF.breakEven, R = MF.payout;
@@ -404,7 +404,10 @@ function blank() {
   for (const h of HZS) m[h] = { open: null, settled: [], preds: [], calib: [] };
   // 提醒线要跟做多/做空线拉开相同的提前量（1.31pp），不能只在一侧提前。
   // 旧默认 44.5 只比做空线 44.19 高 0.31pp，导致做空几乎不响 —— 见 loadState 的迁移。
-  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true, posmode: 'peak', wake: true }, own: { id: TAB, ts: 0 }, m };
+  // posmode 默认 'always'：贴住区间边就播报，不看模型表不表态。
+  // 早先默认是 'peak'（只在模型同向出手时出声），实测下来太安静 —— 用户看到的是
+  // 「明明贴顶了却只记一行账」，以为坏了。共振闸门保留为可选档，但不再是默认。
+  return { cfgv: 3, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true, posmode: 'always', wake: true }, own: { id: TAB, ts: 0 }, m };
 }
 let S = blank(), readonly = false;
 function loadState() {
@@ -423,10 +426,12 @@ function loadState() {
     // 位置提醒是后加的开关：老存档里没有这个字段，按默认打开处理，
     // 不然后来的人一升级就静悄悄少了一半提醒。
     if (o.cfg && o.cfg.posw == null) st.cfg.posw = true;
-    // 触发方式也是后加的：老存档原来「每次都响」，但那个行为已经被证伪
-    // （纯位置 52% vs 平衡线 55.56%，趋势里一律说反），所以老存档一并迁到「只在共振时」。
-    if (o.cfg && o.cfg.posmode == null) st.cfg.posmode = 'peak';
-    if (st.cfg.posmode !== 'always') st.cfg.posmode = 'peak';   // 脏值兜底
+    // 触发方式也是后加的：老存档原来「每次都响」，中间一度迁到「只在共振时」，
+    // 实测那个默认太安静（贴顶只记一行账不出声），现在又改回「每次都响」。
+    // cfgv < 3 的存档一律迁回来 —— 这是明确的默认值变更，不是脏值。
+    if (o.cfg && o.cfg.posmode == null) st.cfg.posmode = 'always';
+    if ((Number(o.cfgv) || 0) < 3) st.cfg.posmode = 'always';
+    if (st.cfg.posmode !== 'always' && st.cfg.posmode !== 'peak') st.cfg.posmode = 'always';   // 脏值兜底
     // 屏幕常亮也是后加的：老存档默认打开（它就是为解决「手机上提醒迟到」而加的）
     if (o.cfg && o.cfg.wake == null) st.cfg.wake = true;
     if (o.hz != null && HZS.includes(Number(o.hz))) st.hz = Number(o.hz);
@@ -658,6 +663,9 @@ addEventListener('keydown', unlockVoice);
 
 let speakBuf = [], speakTimer = null;
 function speakLater(text) {
+  // 静音开关必须在这一处收口。以前只在「概率提醒」那条链上判了 S.cfg.voice，
+  // 位置提醒是直接调 speakLater 的 —— 也就是说点了 🔇 之后，位置提醒照样会念出来。
+  if (!S.cfg.voice) return;
   speakBuf.push(text);
   if (speakTimer) return;
   speakTimer = setTimeout(() => {
@@ -793,9 +801,14 @@ function checkVoice(h, p) {
       return;
     }
     voiceLastAt[h] = now; voiceLastGlobal = now;
+    // 采样必须在 speakLater 之前：它念完会把 voiceUnlocked 置 true，
+    // 之后再看就永远是「已解锁」，那些真没响的记录会被记成「应该响了」。
+    const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked };
     speakLater(`${h}分钟 ${(v * 100).toFixed(1)}，${z === 'hi' ? '上穿' : '下破'} ${line}，接近${z === 'hi' ? '做多' : '做空'}线`
       + (lag > 10000 ? '（补报，已经晚了一会儿）' : ''));
-    pushVoiceLog({ t: now, h, p: v, z, line, lag, stale });
+    // 记下「当时到底能不能出声」：这是用户问「为什么有记录却没声音」时唯一能自查的线索。
+    // nospeech = 这个浏览器根本没有语音合成（微信内置常见）；locked = 那一刻还没被手势解锁。
+    pushVoiceLog({ t: now, h, p: v, z, line, lag, stale, ...why });
     paintVbtn();
   }, VOICE_HOLD);
 }
@@ -874,6 +887,9 @@ function checkPos(pos) {
   // 迟滞靠的就是「跨进边之后一直记住自己在边上」，直到真的回落到 75%/30% 才算离开。
   // 顺手清零会把 0.99→0.9→0.99 这种「一直在边上小幅波动」拆成两段，重复记账。
   if (!z) return;
+  // 静音时既不播也不记账：这张卡叫「语音提醒记录」，没出声就不该占一条。
+  // （概率提醒那条链早就这么做了，位置提醒以前漏了，结果静音状态下反而记录最多。）
+  if (!S.cfg.voice) return;
   if (posZone !== z || !posEp) { posZone = z; posEp = { z, noted: false, spoke: false }; }
   if (posEp.spoke) return;                     // 这一段已经出过声，剩下的刷新都不再管
 
@@ -918,8 +934,10 @@ function checkPos(pos) {
       : `价格贴住一小时低点 ${pp}%，下方是支撑位；这不是反向信号`;
   }
   if (reso != null) lineTxt = `${reso}分钟模型${z === 'top' ? '看跌' : '看涨'}，与${z === 'top' ? '顶部' : '底部'}同时出现`;
+  // 同概率提醒：先采样再念，否则念完 voiceUnlocked 被置 true，这条记录就记成「已解锁」
+  const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked };
   speakLater(lineTxt);
-  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso, lag: 0, stale: wsLast ? now - wsLast : null });
+  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso, lag: 0, stale: wsLast ? now - wsLast : null, ...why });
   paintVbtn();
 }
 
@@ -1005,7 +1023,14 @@ function paintVlog() {
     const lag = Number(x.lag);
     const lagTag = Number.isFinite(lag) && lag > 6000
       ? `<span class="m">迟到 ${(lag / 1000).toFixed(1)}s</span>` : '';
-    const expTag = x.expired ? '<span class="m">已过期·未播</span>' : lagTag;
+    // 除了「迟到多久」，还要能看出「到底为什么没响」：三类互相排斥
+    //   已过期·未播   —— 迟到超 60 秒，故意不补报
+    //   无语音合成    —— 浏览器不支持（微信内置常见），只响两声提示音
+    //   当时未解锁    —— iOS 那次开口没被用户手势授权过，speak 会静默失败
+    const expTag = x.expired ? '<span class="m">已过期·未播</span>'
+      : x.nospeech ? '<span class="m">无语音合成·只响提示音</span>'
+        : x.locked ? '<span class="m">当时未解锁·可能没响</span>'
+          : lagTag;
     if (x.kind === 'pos') {
       const top = x.z === 'top';
       // silent 是被闸门拦下的那种：价格到了边，但三档模型都没同向出手，所以只留一行账不出声。
@@ -1345,8 +1370,8 @@ function refreshDetail() {
     pn.innerHTML = !S.cfg.posw
       ? '位置提醒已关闭：高位只靠概率线（≥ 上面那条）判断，不再单独播报。'
       : (S.cfg.posmode === 'always'
-        ? `每次都提醒：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）就播报，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。<br>`
-            + `<b class="w">这个模式已经被数据否掉了</b>：贴顶后 10 分钟下跌约 52%、贴底后上涨约 53%，平衡胜率要 55.56%。它不是反向信号，趋势里一律说反。留着只是让你能对照听。`
+        ? `每次都提醒（默认）：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）就播报，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。<br>`
+            + `<b class="w">注意它只是状态描述，不是信号</b>：贴顶后 10 分钟下跌约 52%、贴底后上涨约 53%，平衡胜率要 55.56%。所以台词只说「贴住压力位／支撑位，这不是反向信号」，不说「该做空／做多」。`
         : `只在共振时提醒：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%），<b>并且</b>某一档模型此刻正好同向出手（贴顶时该档 ≤ 做空线、贴底时 ≥ 做多线），才播报。<br>`
             + `理由：位置单独只有 52%，模型出手 58.6%，两者同时 62.4%（4 年指数结算、<b>10 分钟档</b>，n=226，95% 下界 55.9 刚压过平衡线；30 分钟档只有 31 笔样本，什么都说明不了）。所以共振只当「值不值得出声」的闸门，不当更强的信号。`
             + `<br>贴边期间会一直盯着，模型只要在这段里同向出手就补上这一声；这一段没等到就只记一行「未播 · 模型没表态」。`);
