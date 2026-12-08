@@ -142,7 +142,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-08 02:23Z -->
+<!-- built 2026-12-08 02:40Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -183,7 +183,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     <div id="tbody" class="hide">
       <div class="tdtop">
         <div><span>方向</span><b id="tdir">--</b></div>
-        <div><span>上涨概率 · <i id="thz">--</i></span><b id="tprob">--</b></div>
+        <div><span>上涨概率 · <i id="thz">--</i><em id="tgate-lv" style="font-style:normal;display:block;margin-top:2px"></em></span><b id="tprob">--</b></div>
         <div><span>够不够下注</span><b id="tgate">--</b></div>
       </div>
       <div class="hl" id="thl"></div>
@@ -280,7 +280,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-08 10:23　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-08 10:40　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -1443,6 +1443,12 @@ function renderTrader(st) {
   // 概率本身不带好坏：只有和 55.56% 比才有意义。> 打平线才用偏多色
   $('tprob').className = pm.上涨概率 == null ? 'm' : (pm.上涨概率 >= 54 ? 'r' : pm.上涨概率 <= 48 ? 'g' : 'w');
   $('thz').textContent = (pm.时间尺度分钟 || '--') + ' 分钟';
+  // 打平线要和「押哪边」比：押跌看的是 100−上涨概率。不把门槛写在脸上，
+  // 用户会拿 47% 去和 55.56% 比，然后得出「47 比 55.56 低，所以做空很稳」这种反向结论。
+  const needTxt = pm.方向 === '偏空' ? '押跌需上涨概率 ≤ 44.4%'
+    : pm.方向 === '偏多' ? '押涨需上涨概率 ≥ 55.6%' : '';
+  const glv = $('tgate-lv');
+  if (glv) glv.textContent = needTxt;
 
   const gate = pm.够不够下注 || {};
   $('tgate').textContent = gate.结论 || '--';
