@@ -142,7 +142,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-08 03:11Z -->
+<!-- built 2026-12-08 09:54Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -280,7 +280,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-08 11:11　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-08 17:54　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -289,6 +289,10 @@ const MODELS = {"10":{"version":4,"horizon":10,"payout":0.8,"breakEven":0.555555
 // 为什么是快照而不是实时请求：这个页面要能放到任何静态托管上跑，
 // 而且它讲的是「模型离线验证到什么水平」，那随重训更新，不随行情跳动。
 const AI_PUBLIC = {"at":1796609123728,"model":"deepseek-flash","ms":3975,"data":{"headline":"10分钟档勉强过线，60分钟档还不够看","points":["10分钟档样本外58.18%，下界56.88%，只比平衡线55.56%高出约1.3个百分点","60分钟档样本仅235笔，下界45.97%低于平衡线，判定为未通过","区分能力AUC约0.53，接近0.5的抛硬币水平，更适合用来判断何时不该出手"],"caution":"30分钟档只是临界，样本外数据会波动，长期能否盈利仍无法确定"}};
+// 交易员研判快照：和上面一张卡同样的理由。静态托管上没有 /api/ai/trader，
+// 卡片原来会整块藏起来 —— 于是同一个页面在本地有 AI、在线上没有，两边内容对不上。
+// 构建时把最后一次研判烤进来，线上就也能看到，只是它不会自己更新，所以要把年龄写在脸上。
+const TRADER_SNAP = {"at":1796723657344,"ms":551451,"tokens":44994,"model":"deepseek-v4-pro","fast":false,"data":{"交易主管":{"方向":"偏多","时间尺度分钟":10,"上涨概率":51,"置信度":"低","一句话":"偏多但上涨概率51，未到55.56打平线。","核心逻辑":"选10Min：5/15Min MACD上行、RSI未超买。多头52、空头对应上涨50，等权51；风险官上限52，最终取51。30/60Min结构仍空，不选。","技术面":[{"观察":"摆动低点1434.45→1450.7抬高，现价近1小时区间82.7%","权重":"中"},{"观察":"15分钟MACD柱2.005且放大true，5分钟RSI14为63","权重":"中"},{"观察":"1小时MACD柱-1.516，4小时价距VWAP-2.629","权重":"强"},{"观察":"5分钟BOLL上轨1456.92，价在带内位置81.2","权重":"弱"}],"消息面":[{"观察":"Fidelity $340M ETF 消息距今73分钟","时效":"仍发酵"},{"观察":"Tornado Cash $44M 距今527分钟已消化","时效":"已消化"},{"观察":"恐贪指数7极度恐慌已计入","时效":"已消化"}],"资金面":["资金费率数据年龄11145分钟，过期无效","持仓量数据年龄3470分钟，过期无效"],"关键位":{"上方阻力":[1455.21,1456.92,1457.65],"下方支撑":[1450.7,1446.22,1446.17],"多头作废":1450.7,"空头作废":1457.65},"剧本":"现在不做。等回踩1450.7不破或放量涨破1457.65；若跌破1450.7，偏多逻辑作废。系统未出手，独立看法。","够不够下注":{"结论":"不够格","相对打平线":"押涨51 vs 55.56，差4.56个百分点","理由":"上涨概率51远低于55.56，10分钟动能不足以覆盖打平成本"},"最可能错在哪":"1小时/4小时空头压制，价格在1455.21-1457.65遇阻回落；盘口买墙42ETH变薄。","立刻认错的条件":["跌破1450.7（最近摆动低）"],"与系统模型的信号":"系统未出手"}},"score":{"已结算":6,"方向命中率":33.3,"平均Brier":0.259}};
 const HZS = Object.keys(MODELS).map(Number).sort((a, b) => a - b);
 const MF = HZS[0] ? MODELS[HZS[0]] : null;
 const NF = MF.names.length, NBIN = MF.nbin, BE = MF.breakEven, R = MF.payout;
@@ -1391,7 +1395,8 @@ function refreshDetail() {
 
 // ── 交易员研判 ──────────────────────────────────────────────────────────
 // 数据来自同源服务端（四段辩论，几十秒到几分钟）。页面在 GitHub Pages 上是纯静态的，
-// 没有这个接口 —— 请求失败就把整张卡藏起来，而不是留一个永远转圈的按钮。
+// 没有这个接口 —— 请求失败就退到构建期快照（TRADER_SNAP），快照也没有才把卡藏起来，
+// 不留一个永远转圈的按钮。
 //
 // 边界：它给方向和概率，但**不覆盖**模型信号。两者不一致时并排显示，
 // 分歧本身是信息（系统不出手而 AI 想做，或反过来，都值得停下来看一眼）。
@@ -1399,6 +1404,27 @@ const TRADER_URL = '/api/ai/trader';
 let tPolll = null, tBusy = false;
 
 const tDirClass = d => d === '偏多' ? 'r' : d === '偏空' ? 'g' : 'm';
+
+// 快照年龄写成「x 分钟/小时前」，比一个绝对时间更能让人判断它还能不能用。
+function tAgeText(ms) {
+  if (!ms) return '时间未知';
+  // 向下取整：59 秒说「刚刚」，不能因为四舍五入就变成「1 分钟前」
+  const m = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+  if (m < 1) return '刚刚';
+  if (m < 60) return m + ' 分钟前';
+  const h = Math.round(m / 60);
+  return h < 48 ? h + ' 小时前' : Math.round(h / 24) + ' 天前';
+}
+
+// 把构建期烤进来的那份包装成和 traderCall 一样的形状，renderTrader 就能直接画。
+// 校验和构建时同一套：没有方向/上涨概率的快照不算快照 —— 画出来是一片 "--"，
+// 比老老实实藏起来更糟（那看起来像"研判说没意见"，实际是数据坏了）。
+function traderSnapState() {
+  const s = TRADER_SNAP;
+  const pm = s && s.data && s.data.交易主管;
+  if (!pm || typeof pm.方向 !== 'string' || !pm.方向 || typeof pm.上涨概率 !== 'number') return null;
+  return { state: 'snap', meta: { at: s.at, ms: s.ms, tokens: s.tokens, model: s.model }, data: s.data, score: s.score };
+}
 
 function modelSignalPayload() {
   const o = {};
@@ -1417,8 +1443,27 @@ function renderTrader(st) {
   const meta = st.meta, d = st.data, tb = $('tbody'), te = $('tempty');
 
   const stage = $('tstage');
-  stage.textContent = st.state === 'running' ? (st.stage || '进行中') + '…' : '';
-  stage.className = 'hint' + (st.state === 'running' ? ' w run' : '');
+  if (st.state === 'snap') {
+    const at = st.meta && st.meta.at;
+    const mins = at ? (Date.now() - at) / 60000 : 1e9;
+    stage.textContent = '快照 · ' + tAgeText(at) + '（静态托管，不自动刷新）';
+    stage.className = 'hint' + (mins > 180 ? ' w' : '');
+    // 快照模式下按钮点了也没用：线上没有能启动辩论的后端，留着只会得到一句「启动失败」
+    for (const id of ['tgo', 'tgodeep']) {
+      const b = $(id);
+      if (b) { b.disabled = true; b.title = '这里是静态托管，没有跑辩论的后端；要看实时研判请在本地服务上打开'; }
+    }
+  } else {
+    stage.textContent = st.state === 'running' ? (st.stage || '进行中') + '…' : '';
+    stage.className = 'hint' + (st.state === 'running' ? ' w run' : '');
+    // 快照模式会把按钮关掉；换了真实状态就得放开，否则本地点一次研判之后就永久点不动了。
+    // 运行中的禁用状态由 traderBusy 管，这里不插手。
+    for (const id of ['tgo', 'tgodeep']) {
+      const b = $(id);
+      if (!b || st.state === 'running') continue;
+      b.disabled = false; b.title = '';
+    }
+  }
   if (meta) {
     $('tat').textContent = new Date(meta.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
   }
@@ -1535,13 +1580,19 @@ function traderPollStart() {
 }
 
 async function traderInit() {
-  if (!/^https?:/.test(location.protocol)) return;      // file:// 打开时没有同源接口
+  const snap = traderSnapState();
+  // file:// 打开（桌面副本）时没有同源接口，但快照是烤在页面里的，照样能显示
+  if (!/^https?:/.test(location.protocol)) { if (snap) renderTrader(snap); return; }
   try {
     const st = await traderCall(false);
     if (!st || (!st.state && st.ok === false && st.code === 'nokey')) throw new Error('nokey');
     renderTrader(st);
     if (st.state === 'running') { traderBusy(true, st.fast ? 'tgo' : 'tgodeep'); traderPollStart(); }
   } catch (e) {
+    // 接口不可用（GitHub Pages 这类静态托管 / 本地服务没起）：退到构建期快照。
+    // 只有「服务在、但没配 key」才仍然藏卡 —— 那种情况该去后台配 key，不是看旧结论。
+    const nokey = String(e && e.message) === 'nokey';
+    if (!nokey && snap) return renderTrader(snap);
     const c = $('tcard'); if (c) c.classList.add('hide');
   }
 }
