@@ -114,7 +114,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-07 04:31Z -->
+<!-- built 2026-12-08 01:27Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -181,7 +181,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <span style="color:var(--muted)">语音播报</span>
           <label>P ≤ <input type="number" id="cfg-vlo" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label>或 ≥ <input type="number" id="cfg-vhi" min="1" max="99" step="0.5" style="width:66px"> %</label>
-          <label><input type="checkbox" id="cfg-posw"> 位置提醒</label>
+          <label><input type="checkbox" id="cfg-posw" title="价格贴住一小时区间顶/底时描述状态；实测没有方向优势，不是反向信号"> 位置提醒</label>
           <label><input type="checkbox" id="cfg-wake"> 屏幕常亮</label>
           <button class="vcls" id="vtest" style="margin-left:auto">试听</button>
         </div>
@@ -220,7 +220,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-07 12:31　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-08 09:27　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -731,13 +731,37 @@ function checkVoice(h, p) {
 // ── 位置提醒：和概率线完全独立的一条 ────────────────────────────────────
 // 概率线管「值有多极端」，它管「价格站在最近一小时区间的哪一头」。
 // 阈值不是随手拍的，是拿最近 145 天实测定出来的（详见 使用说明.md）：
-//   贴顶 98%（回落到 75% 才重新上膛）：之后 10 分钟下跌占 58.2%，基准 50.5%，约 1.5 次/天
-//   贴底 5%（回到 30% 才重新上膛）   ：之后 10 分钟上涨占 60.1%，约 1.5 次/天
+//   贴顶 98%（回落到 75% 才重新上膛）· 贴底 5%（回到 30% 才重新上膛）· 同侧冷却 15 分钟
+// 阈值是当初挑的，但**它支撑的那个数字是错的，已收回**：原来说「贴顶后 10 分钟下跌 58.2%」，
+// 用同一份数据把窗口从 30 天扫到 4 年，真值只有 49.8%~52.3%，没有任何窗口接近 58%。
+// 4 年全量（指数结算，n=55719 分钟）：贴顶 52.34% 跌、贴底 53.38% 涨；
+// 按趋势强度分组后，「贴顶」相对同组自然概率的增益在 −1.4pp ~ +1.0pp 之间摆动，没有稳定符号。
+// 更关键的是幅度：强上涨趋势里贴顶后 10/60/180 分钟平均是 **涨** −0.015/+0.021/+0.031%，
+// 也就是说「注意回落」不是每次都错，而是**在期望上错**——趋势里它会系统性误导。
+// 唯一有区分度的是突破：贴顶且创 4 小时新高 → 53.89% 跌；区间内的顶 → 51.82%。
+// 但打平线是 55.56%，所以这仍然**不是信号，只是状态描述**。复现：ml/trend_regime.mjs
 // 反面教材：把条件写成「连续 20 分钟贴顶」只有 45.1%，是反向指标 —— 高位盘久了反而爱继续涨。
 const POS_TOP = 0.98, POS_TOP_RE = 0.75, POS_BOT = 0.05, POS_BOT_RE = 0.30;
 const POS_GAP = 900000;        // 顶底共用 15 分钟冷却，避免在 98% 上下抖动时连珠炮
 let posZone = 'mid', posInit = false, posLastAt = 0;
 let livePos = null;            // 盘中那根没收盘的 K 线算出来的位置
+// 现价是否同时越过最近 240 根（≈4 小时）的最高/最低。
+// 用来区分「突破」和「在区间里撞到边」——这两件事在实盘里完全不同：
+// 前者是趋势延续，后者才是压力/支撑。只在 LIVE_BASE 够长时给答案，
+// 不够就返回 null（文案退回中性说法），不猜。
+function posBreakout(z) {
+  if (!LIVE_BASE || LIVE_BASE.length < 60) return null;
+  const px = typeof lastPx === 'number' ? lastPx : 0;
+  if (!(px > 0)) return null;
+  const from = Math.max(0, LIVE_BASE.length - 240);
+  let hi = -Infinity, lo = Infinity;
+  for (let i = from; i < LIVE_BASE.length; i++) {
+    if (LIVE_BASE[i].h > hi) hi = LIVE_BASE[i].h;
+    if (LIVE_BASE[i].l < lo) lo = LIVE_BASE[i].l;
+  }
+  return z === 'top' ? px >= hi : px <= lo;
+}
+
 // 位置是全局的（三档共用同一条 60 根区间），所以只播一次，不带档位前缀。
 function checkPos(pos) {
   // 位置是 0–1 的分位。越界的值（-1、1.5、NaN）一律当没有：不能让它既改状态又播报
@@ -753,10 +777,26 @@ function checkPos(pos) {
   if (now - posLastAt < POS_GAP) return;
   posLastAt = now;
   const pp = Math.round(pos * 100);
-  speakLater(z === 'top'
-    ? `价格贴住最近一小时高点 ${pp}%，高位注意回落`
-    : `价格贴住最近一小时低点 ${pp}%，低位注意反弹`);
-  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', lag: 0, stale: wsLast ? now - wsLast : null });
+  // 光看「贴没贴顶」不够，要区分是**突破**还是**区间内撞到边**。
+  // 实测（ml/trend_regime.mjs，4 年、指数结算、前瞻 10 分钟）：
+  //   贴顶且创 4 小时新高 → 之后下跌 53.89%
+  //   贴顶但没创新高     → 51.82%
+  //   同趋势档的自然概率就在 50~54%，也就是说「贴顶」本身几乎没有额外方向优势。
+  // 结论：这条提醒**不是反向信号**，原来的「注意回落」在趋势行情里会系统性地误导。
+  const brk = posBreakout(z);
+  const hitRate = brk === true ? '54%' : brk === false ? '52%' : '约五成';
+  let lineTxt;
+  if (z === 'top') {
+    lineTxt = brk === true
+      ? `贴住一小时高点 ${pp}%，并创 4 小时新高：趋势延续中，不要按回落做`
+      : `价格贴住一小时高点 ${pp}%，上方是压力位；这不是反向信号`;
+  } else {
+    lineTxt = brk === true
+      ? `贴住一小时低点 ${pp}%，并创 4 小时新低：下跌延续中，不要按反弹做`
+      : `价格贴住一小时低点 ${pp}%，下方是支撑位；这不是反向信号`;
+  }
+  speakLater(lineTxt);
+  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, lag: 0, stale: wsLast ? now - wsLast : null });
   paintVbtn();
 }
 
@@ -845,7 +885,8 @@ function paintVlog() {
       const top = x.z === 'top';
       return `<li><span class="m">${t}</span><span class="m">位置</span>`
         + `<span class="${top ? 'r' : 'g'}">${top ? '贴顶' : '贴底'} ${Math.round(x.p * 100)}%</span>`
-        + `<span class="m">${top ? '注意回落' : '注意反弹'}</span>${expTag}</li>`;
+        + `<span class="m">${x.brk === true ? (top ? '创新高·延续' : '创新低·延续') : (top ? '区间顶·非信号' : '区间底·非信号')}`
+        + `${x.hitRate ? ' · 反向 ' + x.hitRate : ''}</span>${expTag}</li>`;
     }
     const up = x.z === 'hi';
     return `<li><span class="m">${t}</span><span class="m">${x.h}m</span>`
@@ -1167,6 +1208,7 @@ function refreshDetail() {
   if (pn) {
     pn.innerHTML = S.cfg.posw
       ? `位置提醒独立于上面两条线：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报一次，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。`
+        + `<br><b>这是状态播报，不是反向信号。</b>4 年数据实测：贴顶后 10 分钟下跌约 52%（创新高时 54%），平衡胜率要 55.56% —— 差得远。所以文案不再说「注意回落」，趋势中它会一律说反。`
       : '位置提醒已关闭：高位只靠概率线（≥ 上面那条）判断，不再单独播报。';
   }
   paintVbtn();
