@@ -111,10 +111,12 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
 .cfgrow label{display:flex;align-items:center;gap:5px}
 .cfgrow input[type=number]{width:74px;background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 7px;font-family:ui-monospace,monospace;font-size:11.5px}
 .cfgrow input[type=checkbox]{accent-color:var(--entry)}
+.cfgrow select{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:4px 7px;font-family:inherit;font-size:11.5px;cursor:pointer}
+.cfgrow select:disabled{opacity:.45;cursor:default}
 .foot{margin-top:14px;font-size:10.5px;color:var(--muted);line-height:1.75;text-align:center}
 .build{margin-top:8px;font-size:9.5px;color:var(--muted);opacity:.7;text-align:center;font-family:ui-monospace,monospace;letter-spacing:.2px}
 </style>
-<!-- built 2026-12-08 01:27Z -->
+<!-- built 2026-12-08 01:45Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -182,6 +184,10 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <label>P ≤ <input type="number" id="cfg-vlo" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label>或 ≥ <input type="number" id="cfg-vhi" min="1" max="99" step="0.5" style="width:66px"> %</label>
           <label><input type="checkbox" id="cfg-posw" title="价格贴住一小时区间顶/底时描述状态；实测没有方向优势，不是反向信号"> 位置提醒</label>
+          <label>触发 <select id="cfg-posmode" title="只在模型同向出手时才出声，还是每次贴边都出声">
+            <option value="peak">只在模型同向时</option>
+            <option value="always">每次都提醒</option>
+          </select></label>
           <label><input type="checkbox" id="cfg-wake"> 屏幕常亮</label>
           <button class="vcls" id="vtest" style="margin-left:auto">试听</button>
         </div>
@@ -195,6 +201,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
           <b>三档独立</b>：10 / 30 / 60 分钟各有一个模型和一本独立账本，互不影响。点卡片可切换下方统计面板。<br>
           <b>只做极端</b>：概率落在中间琥珀带内一律不出手 —— 上沿是「平衡胜率 + 安全边际」，下沿是它的镜像。这是赔率上必亏的区间，占绝大多数时间。<span id="mgap" class="m"></span><br>
           <b>波动率闸门</b>：涨跌幅过小的时刻自动放弃，避免「现货收盘 vs 指数价」把结算结果判反。<br>
+          <b>位置提醒</b>：价格贴住一小时区间的顶/底时，<b>只在模型同向出手那一刻</b>才出声。贴边本身 4 年实测只有 52%，没有方向优势 —— 它是闸门，不是信号。<br>
           <b>怎么判断准不准</b>：只看「概率校准」。模型说 57%，实际就该赢 57%。偏差长期为正说明模型保守，为负说明要打折看。
         </div>
       </div>
@@ -220,7 +227,7 @@ canvas{width:100%;height:70px;display:block;margin-top:10px}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-08 09:27　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-08 09:45　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -340,7 +347,7 @@ function blank() {
   for (const h of HZS) m[h] = { open: null, settled: [], preds: [], calib: [] };
   // 提醒线要跟做多/做空线拉开相同的提前量（1.31pp），不能只在一侧提前。
   // 旧默认 44.5 只比做空线 44.19 高 0.31pp，导致做空几乎不响 —— 见 loadState 的迁移。
-  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true, wake: true }, own: { id: TAB, ts: 0 }, m };
+  return { cfgv: 2, hz: HZS[0], cfg: { stake: 10, dayCap: 100, gate: true, voice: true, vlo: 45.5, vhi: 54.5, posw: true, posmode: 'peak', wake: true }, own: { id: TAB, ts: 0 }, m };
 }
 let S = blank(), readonly = false;
 function loadState() {
@@ -359,6 +366,10 @@ function loadState() {
     // 位置提醒是后加的开关：老存档里没有这个字段，按默认打开处理，
     // 不然后来的人一升级就静悄悄少了一半提醒。
     if (o.cfg && o.cfg.posw == null) st.cfg.posw = true;
+    // 触发方式也是后加的：老存档原来「每次都响」，但那个行为已经被证伪
+    // （纯位置 52% vs 平衡线 55.56%，趋势里一律说反），所以老存档一并迁到「只在共振时」。
+    if (o.cfg && o.cfg.posmode == null) st.cfg.posmode = 'peak';
+    if (st.cfg.posmode !== 'always') st.cfg.posmode = 'peak';   // 脏值兜底
     // 屏幕常亮也是后加的：老存档默认打开（它就是为解决「手机上提醒迟到」而加的）
     if (o.cfg && o.cfg.wake == null) st.cfg.wake = true;
     if (o.hz != null && HZS.includes(Number(o.hz))) st.hz = Number(o.hz);
@@ -690,6 +701,10 @@ let voiceLastGlobal = 0;
 // p 传「当前显示的那个数」，不再固定用定稿值
 function checkVoice(h, p) {
   if (p == null) return;
+  // 这里也记一份 shownP：位置闸门要读「三档此刻各自是多少」，而它只认这一个字段。
+  // paintP 已经先写过一遍，这里是同一个值，写两次不会打架；好处是 checkVoice 自己
+  // 就是完整的「这个档位现在是几」的入口，不用依赖调用方的写入顺序。
+  shownP[h] = p;
   // 走前验证没过的档位只显示不下单，也不该再念「接近做多线」—— 那是在催人下单。
   // 60 分钟档连续两次 fail，之前却照样播报，属于漏网。
   const MM = MODELS[h];
@@ -744,6 +759,8 @@ function checkVoice(h, p) {
 const POS_TOP = 0.98, POS_TOP_RE = 0.75, POS_BOT = 0.05, POS_BOT_RE = 0.30;
 const POS_GAP = 900000;        // 顶底共用 15 分钟冷却，避免在 98% 上下抖动时连珠炮
 let posZone = 'mid', posInit = false, posLastAt = 0;
+let posEp = null;              // 当前这一段「贴边」：{ z, noted（记过账）, spoke（出过声） }
+let LIVE_BASE = null;          // 最近一次拉到的已收盘 K 线（位置/突破判定要用，声明必须在用它的函数之前）
 let livePos = null;            // 盘中那根没收盘的 K 线算出来的位置
 // 现价是否同时越过最近 240 根（≈4 小时）的最高/最低。
 // 用来区分「突破」和「在区间里撞到边」——这两件事在实盘里完全不同：
@@ -762,20 +779,48 @@ function posBreakout(z) {
   return z === 'top' ? px >= hi : px <= lo;
 }
 
+// 哪一档模型此刻正好在同一方向出手？返回档位号，没有则 null。
+// 为什么需要这个：位置单独用的方向优势只有 52% 左右（4 年实测），
+// 而模型出手的信号是 57~59%。两者同时出现的样本更少、
+// 10 分钟档 62.39%（n=226，95%CI 55.92–68.45，下界刚好压过平衡线 55.56），
+// 30 分钟档 53.82%（n=31，样本少到什么都说明不了，既不当证据也不排斥）。
+// 所以这里只把共振当作「要不要出声」的闸门，**不当成更强的信号去宣传**。
+// 60 分钟档的走前验证是 fail，自动被排除 —— 和概率播报同一条规矩。
+function posResonance(z) {
+  for (const h of HZS) {
+    const M = MODELS[h];
+    if (!M || (M.valid && M.valid.verdict === 'fail')) continue;
+    const p = shownP[h];
+    if (p == null) continue;
+    if (z === 'top' && p <= shortLine(M)) return h;
+    if (z === 'bot' && p >= longLine(M)) return h;
+  }
+  return null;
+}
+
 // 位置是全局的（三档共用同一条 60 根区间），所以只播一次，不带档位前缀。
+//
+// 一段「贴边」= 一次 posEp（episode）。为什么不只在「从中间跨到边上」那一帧判定：
+// 共振要求「模型此刻同向出手」，而模型是在自己越线时才出手的，两件事几乎不可能
+// 正好落在同一分钟。只在那一帧判，位置提醒就基本不会响 —— 那就等于把它删了。
+// 所以改成：贴边期间一直盯着，只要模型在这段里同向出手（并且价格还在边上），
+// 就补上这一声。每段最多一声，被拦下的那段只记一行账。
 function checkPos(pos) {
   // 位置是 0–1 的分位。越界的值（-1、1.5、NaN）一律当没有：不能让它既改状态又播报
   if (pos == null || !Number.isFinite(pos) || pos < 0 || pos > 1 || !S.cfg.posw) return;
   // 迟滞：贴顶之后必须真的回落到 75% 以下才允许下一次播报，贴底同理
-  if (posZone === 'top' && pos < POS_TOP_RE) posZone = 'mid';
-  else if (posZone === 'bot' && pos > POS_BOT_RE) posZone = 'mid';
+  if (posZone === 'top' && pos < POS_TOP_RE) { posZone = 'mid'; posEp = null; }
+  else if (posZone === 'bot' && pos > POS_BOT_RE) { posZone = 'mid'; posEp = null; }
   const z = pos >= POS_TOP ? 'top' : pos <= POS_BOT ? 'bot' : null;
-  if (!posInit) { posInit = true; posZone = z || 'mid'; return; }   // 刚打开页面只定位，不响
-  if (!z || posZone === z) return;
-  posZone = z;
+  if (!posInit) { posInit = true; posZone = z || 'mid'; posEp = null; return; }   // 刚打开页面只定位，不响
+  // 回到中间就什么都不做，但**不能顺手把 posZone 改回 mid** ——
+  // 迟滞靠的就是「跨进边之后一直记住自己在边上」，直到真的回落到 75%/30% 才算离开。
+  // 顺手清零会把 0.99→0.9→0.99 这种「一直在边上小幅波动」拆成两段，重复记账。
+  if (!z) return;
+  if (posZone !== z || !posEp) { posZone = z; posEp = { z, noted: false, spoke: false }; }
+  if (posEp.spoke) return;                     // 这一段已经出过声，剩下的刷新都不再管
+
   const now = Date.now();
-  if (now - posLastAt < POS_GAP) return;
-  posLastAt = now;
   const pp = Math.round(pos * 100);
   // 光看「贴没贴顶」不够，要区分是**突破**还是**区间内撞到边**。
   // 实测（ml/trend_regime.mjs，4 年、指数结算、前瞻 10 分钟）：
@@ -785,6 +830,26 @@ function checkPos(pos) {
   // 结论：这条提醒**不是反向信号**，原来的「注意回落」在趋势行情里会系统性地误导。
   const brk = posBreakout(z);
   const hitRate = brk === true ? '54%' : brk === false ? '52%' : '约五成';
+  const reso = posResonance(z);
+  // 默认只在「模型同向出手」时出声。理由：
+  //   纯位置 52.3%（没有方向优势）→ 趋势里反复喊，听着全是错的；
+  //   模型出手 58.6%；两者同时 62.4%（10m 档，n=226，下界 55.92 只比平衡线高 0.36pp）。
+  // 所以共振只用来决定「值不值得出声」，绝不包装成「更准的信号」。
+  const mode = S.cfg.posmode || 'peak';
+  if (mode !== 'always' && reso == null) {
+    // 只记一行，不出声：让记录卡能看出「那段时间价格在顶部、但模型没表态」。
+    // 注意这里**不推进冷却**——冷却是为了防顶底来回抖动连珠炮，不该由一次没出声的记录吃掉，
+    // 否则模型 5 分钟后同向出手时就真被压掉了。
+    if (!posEp.noted) {
+      posEp.noted = true;
+      pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso: null, silent: true, lag: 0, stale: wsLast ? now - wsLast : null });
+      paintVbtn();
+    }
+    return;
+  }
+  if (now - posLastAt < POS_GAP) return;        // 冷却中：这一段先挂着，过线后还会再来
+  posLastAt = now;
+  posEp.spoke = true;
   let lineTxt;
   if (z === 'top') {
     lineTxt = brk === true
@@ -795,8 +860,9 @@ function checkPos(pos) {
       ? `贴住一小时低点 ${pp}%，并创 4 小时新低：下跌延续中，不要按反弹做`
       : `价格贴住一小时低点 ${pp}%，下方是支撑位；这不是反向信号`;
   }
+  if (reso != null) lineTxt = `${reso}分钟模型${z === 'top' ? '看跌' : '看涨'}，与${z === 'top' ? '顶部' : '底部'}同时出现`;
   speakLater(lineTxt);
-  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, lag: 0, stale: wsLast ? now - wsLast : null });
+  pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso, lag: 0, stale: wsLast ? now - wsLast : null });
   paintVbtn();
 }
 
@@ -817,7 +883,9 @@ function paintVbtn() {
       ? `\n提前量：距做多线 ${gapHi.toFixed(2)}pp、距做空线 ${gapLo.toFixed(2)}pp`
       : '')
     + (S.cfg.posw
-      ? `\n位置提醒：贴住最近一小时高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报，不看概率`
+      ? (S.cfg.posmode === 'always'
+        ? `\n位置提醒：贴住最近一小时高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）就播报，不看概率`
+        : `\n位置提醒：贴边且三档模型同向出手时才播报（其余情况只记账不出声）`)
       : '\n位置提醒：已关闭')
     + (MM && MM.valid && MM.valid.verdict === 'fail' ? '\n当前档位验证未通过，不参与播报' : '')
     + `\n上次播报：${last}`
@@ -883,10 +951,18 @@ function paintVlog() {
     const expTag = x.expired ? '<span class="m">已过期·未播</span>' : lagTag;
     if (x.kind === 'pos') {
       const top = x.z === 'top';
+      // silent 是被闸门拦下的那种：价格到了边，但三档模型都没同向出手，所以只留一行账不出声。
+      // 记录卡必须能看出这件事，否则用户会觉得「明明贴顶了却不提醒，是不是坏了」。
+      const gateTag = x.silent
+        ? '<span class="m">未播 · 模型没表态</span>'
+        : (x.reso != null ? `<span class="m">与 ${x.reso}m 共振</span>` : '');
+      // brk 为 null = 行情还不够长，判不了是突破还是撞边，就别硬写「非信号」
+      const brkTag = x.brk === true ? (top ? '创新高·延续' : '创新低·延续')
+        : x.brk === false ? (top ? '区间顶·非信号' : '区间底·非信号')
+        : '贴边·突破未判';
       return `<li><span class="m">${t}</span><span class="m">位置</span>`
         + `<span class="${top ? 'r' : 'g'}">${top ? '贴顶' : '贴底'} ${Math.round(x.p * 100)}%</span>`
-        + `<span class="m">${x.brk === true ? (top ? '创新高·延续' : '创新低·延续') : (top ? '区间顶·非信号' : '区间底·非信号')}`
-        + `${x.hitRate ? ' · 反向 ' + x.hitRate : ''}</span>${expTag}</li>`;
+        + `<span class="m">${brkTag}${x.brk == null ? '' : ' · 反向 ' + x.hitRate}</span>${gateTag}${x.silent ? '' : expTag}</li>`;
     }
     const up = x.z === 'hi';
     return `<li><span class="m">${t}</span><span class="m">${x.h}m</span>`
@@ -895,8 +971,10 @@ function paintVlog() {
   }).join('');
   if (sub) {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
-    const today = vlog.filter(x => x.t >= d0.getTime()).length;
-    sub.textContent = `显示最近 ${rows.length} 条 · 今日 ${today} 次 · 累计 ${vlog.length} 次`;
+    const today = vlog.filter(x => x.t >= d0.getTime() && !x.silent).length;
+    // 累计只算「真的出过声」的，被闸门拦下的那些不算次数——否则数字会虚高
+    const spoken = vlog.filter(x => !x.silent).length;
+    sub.textContent = `显示最近 ${rows.length} 条 · 今日 ${today} 次 · 累计 ${spoken} 次`;
   }
 }
 
@@ -912,7 +990,6 @@ let running = true, busy = false, lastP = {}, lastAct = {};
 let feats = null, featT = 0;
 // 盘中估算：用「已收盘序列 + 当前还没收盘的那根」实时重算，让 P 值跟着价格动。
 // 它只用于显示，不写账本、不决定开仓、不触发语音——那些仍然只认收盘后的确定值。
-let LIVE_BASE = null;          // 最近一次拉到的已收盘 K 线
 let liveP = {}, liveAt = 0;    // 盘中估算的三档概率
 
 async function tick() {
@@ -1203,13 +1280,19 @@ function refreshDetail() {
   $('cfg-vlo').value = S.cfg.vlo;
   $('cfg-vhi').value = S.cfg.vhi;
   $('cfg-posw').checked = !!S.cfg.posw;
+  const pm = $('cfg-posmode');
+  if (pm) { pm.value = S.cfg.posmode === 'always' ? 'always' : 'peak'; pm.disabled = !S.cfg.posw; }
   $('cfg-wake').checked = !!S.cfg.wake;
   const pn = $('pos-note');
   if (pn) {
-    pn.innerHTML = S.cfg.posw
-      ? `位置提醒独立于上面两条线：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）时播报一次，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。`
-        + `<br><b>这是状态播报，不是反向信号。</b>4 年数据实测：贴顶后 10 分钟下跌约 52%（创新高时 54%），平衡胜率要 55.56% —— 差得远。所以文案不再说「注意回落」，趋势中它会一律说反。`
-      : '位置提醒已关闭：高位只靠概率线（≥ 上面那条）判断，不再单独播报。';
+    pn.innerHTML = !S.cfg.posw
+      ? '位置提醒已关闭：高位只靠概率线（≥ 上面那条）判断，不再单独播报。'
+      : (S.cfg.posmode === 'always'
+        ? `每次都提醒：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%）就播报，回落到 ${POS_TOP_RE * 100}% / 回到 ${POS_BOT_RE * 100}% 才重新计数，同一侧 15 分钟内不重复。<br>`
+            + `<b class="w">这个模式已经被数据否掉了</b>：贴顶后 10 分钟下跌约 52%、贴底后上涨约 53%，平衡胜率要 55.56%。它不是反向信号，趋势里一律说反。留着只是让你能对照听。`
+        : `只在共振时提醒：价格贴住最近 <b>60 根 1 分钟</b>区间的高点（≥${POS_TOP * 100}%）或低点（≤${POS_BOT * 100}%），<b>并且</b>某一档模型此刻正好同向出手（贴顶时该档 ≤ 做空线、贴底时 ≥ 做多线），才播报。<br>`
+            + `理由：位置单独只有 52%，模型出手 58.6%，两者同时 62.4%（4 年指数结算、<b>10 分钟档</b>，n=226，95% 下界 55.9 刚压过平衡线；30 分钟档只有 31 笔样本，什么都说明不了）。所以共振只当「值不值得出声」的闸门，不当更强的信号。`
+            + `<br>贴边期间会一直盯着，模型只要在这段里同向出手就补上这一声；这一段没等到就只记一行「未播 · 模型没表态」。`);
   }
   paintVbtn();
 
@@ -1295,7 +1378,13 @@ $('cfg-wake').onchange = e => {
 $('cfg-posw').onchange = e => {
   S.cfg.posw = e.target.checked;
   // 重开时把位置状态复位，免得关掉期间攒下的「在区内」状态让下一次开就直接响
-  posZone = 'mid'; posInit = false; posLastAt = 0;
+  posZone = 'mid'; posInit = false; posLastAt = 0; posEp = null;
+  save(); refreshDetail();
+};
+// 切换触发方式同样要复位：换门控后旧的「已在该区」状态不该立刻兑现成一次播报
+$('cfg-posmode').onchange = e => {
+  S.cfg.posmode = e.target.value === 'always' ? 'always' : 'peak';
+  posZone = 'mid'; posInit = false; posLastAt = 0; posEp = null;
   save(); refreshDetail();
 };
 // 试听：手机上判断「到底是没解锁、还是静音开关、还是根本不出声」最快的办法。
