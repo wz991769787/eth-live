@@ -382,7 +382,7 @@ button:focus:not(:focus-visible){outline:none}
   *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
-<!-- built 2026-12-08 13:33Z -->
+<!-- built 2026-12-09 02:34Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -522,7 +522,7 @@ button:focus:not(:focus-visible){outline:none}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-08 21:33　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-09 10:34　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -830,6 +830,12 @@ setInterval(async () => {
 const VOICE_HOLD = 3000;
 const VOICE_GAP = 90000;
 let zhVoice = null, voiceUnlocked = false, gestureUnlockedAt = 0;
+// 「解锁」以前是猜的：speak() 一调就置 true。可 speak() 只是把话交给引擎，
+// 引擎回一句 not-allowed（iOS 没手势、桌面没点过屏幕、没有输出设备都会这样）时，
+// 页面照样显示 🔊「已解锁」，横幅也不再提示 —— 这才是「有记录却没声音」最难查的一种：
+// 界面在说没问题，记录也说没问题。所以改成只认引擎自己回的 start。
+// voiceBlocked 记「引擎明确拒过一次」，用来在记录里留痕，静音/取消不算拒绝。
+let voiceBlocked = false;
 // 手机端不出声，九成是 iOS 的这两条硬规则（跟代码写得对不对无关）：
 //   1. speak() 必须由一次用户手势触发过，否则静默失败 —— 打开页面干看着，永远不会有声；
 //   2. 手机侧边静音开关打开时，speechSynthesis 走的是 ambient 路由，照样没声。
@@ -920,8 +926,22 @@ function speakLater(text) {
       u.lang = 'zh-CN';
       u.rate = 1.15;
       if (zhVoice) u.voice = zhVoice;
+      // 只认引擎回执：start 才算真的开口了；not-allowed / notsupported 说明被拒。
+      // canceled、interrupted 是我们自己 cancel 上一句造成的，不算问题。
+      u.onstart = () => {
+        voiceBlocked = false;
+        if (!voiceUnlocked) { voiceUnlocked = true; gestureUnlockedAt = Date.now(); }
+        paintVbtn();
+      };
+      u.onerror = ev => {
+        const err = (ev && ev.error) || '';
+        if (err === 'not-allowed' || err === 'notsupported' || err === 'audio-busy') {
+          voiceBlocked = true;
+          voiceUnlocked = false;
+          paintVbtn();
+        }
+      };
       speechSynthesis.speak(u);
-      if (!voiceUnlocked) { voiceUnlocked = true; gestureUnlockedAt = Date.now(); }
       paintVbtn();
     } catch (e) { beep(); }
   }, 400);
@@ -1045,7 +1065,7 @@ function checkVoice(h, p) {
     voiceLastAt[h] = now; voiceLastGlobal = now;
     // 采样必须在 speakLater 之前：它念完会把 voiceUnlocked 置 true，
     // 之后再看就永远是「已解锁」，那些真没响的记录会被记成「应该响了」。
-    const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked };
+    const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked, blocked: voiceBlocked };
     speakLater(`${h}分钟 ${(v * 100).toFixed(1)}，${z === 'hi' ? '上穿' : '下破'} ${line}，接近${z === 'hi' ? '做多' : '做空'}线`
       + (lag > 10000 ? '（补报，已经晚了一会儿）' : ''));
     // 记下「当时到底能不能出声」：这是用户问「为什么有记录却没声音」时唯一能自查的线索。
@@ -1177,7 +1197,7 @@ function checkPos(pos) {
   }
   if (reso != null) lineTxt = `${reso}分钟模型${z === 'top' ? '看跌' : '看涨'}，与${z === 'top' ? '顶部' : '底部'}同时出现`;
   // 同概率提醒：先采样再念，否则念完 voiceUnlocked 被置 true，这条记录就记成「已解锁」
-  const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked };
+  const why = { nospeech: !SPEECH_OK, locked: !voiceUnlocked, blocked: voiceBlocked };
   speakLater(lineTxt);
   pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso, lag: 0, stale: wsLast ? now - wsLast : null, ...why });
   paintVbtn();
@@ -1216,6 +1236,12 @@ function paintVbtn() {
     if (S.cfg.voice && !SPEECH_OK) {
       msg = '这个浏览器不支持语音合成（微信内置浏览器常见）。提醒已经改成两声提示音，但不是完整播报 —— '
         + '想听语音请用 Safari 或 Chrome 打开同一网址。';
+    } else if (S.cfg.voice && voiceBlocked) {
+      // 引擎自己说的「不放」，这是最硬的证据，比「还没解锁」更值得顶到最上面：
+      // 有些环境点了屏幕也照样被拒（侧边静音、音频路由被别的 App 占着、没有输出设备）。
+      msg = IS_IOS
+        ? '语音引擎拒绝了播放（not-allowed）。检查手机侧边的<b>静音开关</b>，以及是否连着别的音频设备；再点一下屏幕重试。'
+        : '语音引擎拒绝了播放（not-allowed）。点一下屏幕解锁后重试；仍然不行，检查系统是否静音、有没有可用的输出设备。';
     } else if (S.cfg.voice && !voiceUnlocked) {
       msg = IS_IOS
         ? 'iOS 规定：必须先点一下屏幕，网页才允许出声（点哪里都行）。点了还没声音，就检查手机侧边的<b>静音开关</b>和音量。'
@@ -1265,14 +1291,16 @@ function paintVlog() {
     const lag = Number(x.lag);
     const lagTag = Number.isFinite(lag) && lag > 6000
       ? `<span class="m">迟到 ${(lag / 1000).toFixed(1)}s</span>` : '';
-    // 除了「迟到多久」，还要能看出「到底为什么没响」：三类互相排斥
+    // 除了「迟到多久」，还要能看出「到底为什么没响」：四类互相排斥
     //   已过期·未播   —— 迟到超 60 秒，故意不补报
     //   无语音合成    —— 浏览器不支持（微信内置常见），只响两声提示音
-    //   当时未解锁    —— iOS 那次开口没被用户手势授权过，speak 会静默失败
+    //   引擎拒绝过    —— speak() 被回 not-allowed/notsupported，最硬的那种「没响」
+    //   当时未解锁    —— 那次开口没被用户手势授权过
     const expTag = x.expired ? '<span class="m">已过期·未播</span>'
       : x.nospeech ? '<span class="m">无语音合成·只响提示音</span>'
-        : x.locked ? '<span class="m">当时未解锁·可能没响</span>'
-          : lagTag;
+        : x.blocked ? '<span class="m">引擎拒绝过·多半没响</span>'
+          : x.locked ? '<span class="m">当时未解锁·可能没响</span>'
+            : lagTag;
     if (x.kind === 'pos') {
       const top = x.z === 'top';
       // silent 是被闸门拦下的那种：价格到了边，但三档模型都没同向出手，所以只留一行账不出声。
