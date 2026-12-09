@@ -382,7 +382,7 @@ button:focus:not(:focus-visible){outline:none}
   *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
-<!-- built 2026-12-09 02:34Z -->
+<!-- built 2026-12-09 10:37Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -522,7 +522,7 @@ button:focus:not(:focus-visible){outline:none}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-09 10:34　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-09 18:37　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -1143,7 +1143,19 @@ function checkPos(pos) {
   // 迟滞：贴顶之后必须真的回落到 75% 以下才允许下一次播报，贴底同理
   if (posZone === 'top' && pos < POS_TOP_RE) { posZone = 'mid'; posEp = null; }
   else if (posZone === 'bot' && pos > POS_BOT_RE) { posZone = 'mid'; posEp = null; }
-  const z = pos >= POS_TOP ? 'top' : pos <= POS_BOT ? 'bot' : null;
+  let z = pos >= POS_TOP ? 'top' : pos <= POS_BOT ? 'bot' : null;
+  // 突破行情永远够不到高分位 —— 这是分位定义决定的，不是巧合：
+  // rngpos60 = (收盘 − 60根最低) / (60根最高 − 60根最低)，而最高价就取「含当根」的 60 根，
+  // 现价创新高时区间上限也被它自己抬到那儿，所以一根 +0.94% 的突破线分位只有 0.93～0.95。
+  // 结果就是：最该出声的那一分钟，恰恰永远到不了 98% 这条线。
+  // 实测 18:21（1456.56，创 4 小时新高 1446.65，单分钟 +0.94%）分位 0.933 → 静悄悄。
+  // 所以「创 4 小时新高/新低」单独算一次贴顶/贴底：播报文案本来就为这种行情写好了
+  // （「并创 4 小时新高：趋势延续中，不要按回落做」），只是以前永远走不到那一支。
+  // 没创新高时仍然要求 98%，阈值不放宽 —— 那只隔着一层「在区间里撞到边」。
+  if (!z) {
+    if (posBreakout('top') === true) z = 'top';
+    else if (posBreakout('bot') === true) z = 'bot';
+  }
   if (!posInit) { posInit = true; posZone = z || 'mid'; posEp = null; return; }   // 刚打开页面只定位，不响
   // 回到中间就什么都不做，但**不能顺手把 posZone 改回 mid** ——
   // 迟滞靠的就是「跨进边之后一直记住自己在边上」，直到真的回落到 75%/30% 才算离开。
@@ -1312,8 +1324,10 @@ function paintVlog() {
       const brkTag = x.brk === true ? (top ? '创新高·延续' : '创新低·延续')
         : x.brk === false ? (top ? '区间顶·非信号' : '区间底·非信号')
         : '贴边·突破未判';
+      // 突破那一条分位可能只有 0.93（见 checkPos 里的说明），写「贴顶 93%」会自相矛盾，
+      // 所以创了 4 小时新高/新低时直接写「突破」，后面紧跟「创新高·延续」说明它是哪种。
       return `<li><span class="m">${t}</span><span class="m">位置</span>`
-        + `<span class="${top ? 'r' : 'g'}">${top ? '贴顶' : '贴底'} ${Math.round(x.p * 100)}%</span>`
+        + `<span class="${top ? 'r' : 'g'}">${x.brk === true ? '突破' : (top ? '贴顶' : '贴底')} ${Math.round(x.p * 100)}%</span>`
         + `<span class="m">${brkTag}${x.brk == null ? '' : ' · 反向 ' + x.hitRate}</span>${gateTag}${x.silent ? '' : expTag}</li>`;
     }
     const up = x.z === 'hi';
