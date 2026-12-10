@@ -258,6 +258,14 @@ canvas{width:100%;height:78px;display:block;margin-top:14px}
 .ai .cau{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2);font-size:12.5px;line-height:1.7;color:#ffe066}
 .ai .ft{margin-top:12px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 
+/* ── AI 速览：一句话。全页字号最大的一句话，因为它回答的是「现在怎么了」── */
+.flash .hl{font-size:17px;margin-top:10px}
+.flash .hl.up{color:var(--up)}
+.flash .hl.down{color:var(--down)}
+.flash .dot{width:6px;height:6px;border-radius:50%;background:var(--entry);display:inline-block;margin-left:7px;vertical-align:1px;animation:flpulse 2.6s ease-in-out infinite}
+@keyframes flpulse{0%,100%{opacity:.3}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.flash .dot{animation:none}}
+
 /* ── 交易员研判卡：它给方向和概率，视觉上必须和上面那张明显不同 ──────── */
 .td{
   border-color:rgba(255,214,10,.22);
@@ -382,7 +390,7 @@ button:focus:not(:focus-visible){outline:none}
   *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
-<!-- built 2026-12-09 10:37Z -->
+<!-- built 2026-12-10 02:02Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -441,6 +449,12 @@ button:focus:not(:focus-visible){outline:none}
         <button class="tdgo" id="tgodeep" title="四段辩论全用深模型，约 5–7 分钟，一次四万 token 上下">深度研判</button>
       </span>
     </div>
+  </div>
+
+  <div class="card ai flash hide" id="flashcard">
+    <div class="ct"><span><span class="ailab">AI</span>速览<span class="dot"></span></span><span class="hint" id="flat"></span></div>
+    <div class="hl" id="fltext"></div>
+    <div class="ft"><span id="flwhy"></span><span id="flmeta"></span></div>
   </div>
 
   <div class="card ai hide" id="aicard">
@@ -522,7 +536,7 @@ button:focus:not(:focus-visible){outline:none}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-09 18:37　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-10 10:02　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -2042,6 +2056,33 @@ function renderAI() {
   $('aimeta').textContent = (s.model || 'AI') + ' · 随模型重训更新';
   card.classList.remove('hide');
 }
+
+// ── AI 速览：一句话 ──────────────────────────────────────────────────────
+// 由服务端定时（默认 30 分钟）+ 异动触发去问 DeepSeek，这里只读缓存，不再调模型。
+// 静态托管上没有 /api/ai/flash，这张卡就不出现 —— 速览的时效就是它全部的价值，
+// 烤一个构建期的快照进来等于给一句两天前的话，反而误导。
+function renderFlash(s) {
+  const c = $('flashcard');
+  if (!c) return;
+  if (!s || !s.ok || !s.text) { c.classList.add('hide'); return; }
+  const el = $('fltext');
+  el.textContent = s.text;
+  el.className = 'hl' + (s.tone === 'up' ? ' up' : s.tone === 'down' ? ' down' : '');
+  const min = Math.max(0, Math.floor((Date.now() - s.at) / 60000));
+  $('flat').textContent = min < 1 ? '刚刚' : min + ' 分钟前';
+  $('flwhy').textContent = (s.why || '定时') + (Number.isFinite(s.px) ? ' · ' + Number(s.px).toFixed(1) : '');
+  $('flmeta').textContent = s.model ? s.model + ' · 一句话' : '一句话';
+  c.classList.remove('hide');
+}
+async function flashInit() {
+  if (!/^https?:/.test(location.protocol)) return;
+  try {
+    const r = await fetch('/api/ai/flash', { cache: 'no-store' });
+    renderFlash(await r.json());
+  } catch (e) { /* 服务没起就不显示这张卡 */ }
+}
+flashInit();
+setInterval(flashInit, 60000);
 
 loadState();
 buildCards();
