@@ -392,7 +392,7 @@ button:focus:not(:focus-visible){outline:none}
   *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
-<!-- built 2026-12-11 06:58Z -->
+<!-- built 2026-12-12 10:19Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -412,6 +412,7 @@ button:focus:not(:focus-visible){outline:none}
   <div class="banner warn" id="bn-fresh"></div>
   <div class="banner warn" id="bn-tab"></div>
   <div class="banner warn" id="bn-voice"></div>
+  <div class="banner warn" id="bn-gap"></div>
   <div class="banner bad" id="bn-cap"></div>
 
   <div class="hzgrid" id="hzgrid"></div>
@@ -538,7 +539,7 @@ button:focus:not(:focus-visible){outline:none}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-11 14:58　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-12 18:19　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -554,7 +555,7 @@ const TRADER_SNAP = {"at":1796969876307,"ms":118104,"tokens":45134,"model":"deep
 // 速览快照：静态托管上没有 /api/ai/flash，构建时把最后一句烤进来。
 // 但速览的全部价值就是「刚刚」，所以它必须自报年龄：卡片上写「快照 · N 分钟前」，
 // 超过 2 小时转警告色，超过 6 小时构建阶段就根本不烤（宁可不出现，也不挂一句过期的话骗人）。
-const FLASH_SNAP = {"ok":true,"at":1796971954335,"text":"一小时微涨 0.3%，现价在区间上沿但三档概率仍卡在中间带，不出手。","tone":"up","why":"定时","px":1451.71,"model":"deepseek-flash"};
+const FLASH_SNAP = {"ok":true,"at":1797070399149,"text":"一小时跌 0.34%，现价贴在小时区间下沿，三档概率在中间带，不出手。","tone":"down","why":"定时","px":1462.67,"model":"deepseek-flash"};
 const HZS = Object.keys(MODELS).map(Number).sort((a, b) => a - b);
 const MF = HZS[0] ? MODELS[HZS[0]] : null;
 const NF = MF.names.length, NBIN = MF.nbin, BE = MF.breakEven, R = MF.payout;
@@ -1181,9 +1182,6 @@ function checkPos(pos) {
   // 迟滞靠的就是「跨进边之后一直记住自己在边上」，直到真的回落到 75%/30% 才算离开。
   // 顺手清零会把 0.99→0.9→0.99 这种「一直在边上小幅波动」拆成两段，重复记账。
   if (!z) return;
-  // 静音时既不播也不记账：这张卡叫「语音提醒记录」，没出声就不该占一条。
-  // （概率提醒那条链早就这么做了，位置提醒以前漏了，结果静音状态下反而记录最多。）
-  if (!S.cfg.voice) return;
   if (posZone !== z || !posEp) { posZone = z; posEp = { z, noted: false, spoke: false }; }
   if (posEp.spoke) return;                     // 这一段已经出过声，剩下的刷新都不再管
 
@@ -1198,6 +1196,20 @@ function checkPos(pos) {
   const brk = posBreakout(z);
   const hitRate = brk === true ? '54%' : brk === false ? '52%' : '约五成';
   const reso = posResonance(z);
+  // 静音：不播，但**要留一条账**。以前这里直接 return，于是「语音被关掉」和
+  // 「功能坏了」在页面上长得一模一样 —— 记录卡一片空白，只能靠猜。
+  // 2026-12-12 那 24 次贴边就是这么查的：先怀疑程序，最后才发现是页面没开。
+  if (!S.cfg.voice) {
+    if (!posEp.noted) {
+      posEp.noted = true;
+      pushVoiceLog({
+        t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso: null,
+        silent: true, muted: true, lag: 0, stale: wsLast ? now - wsLast : null,
+      });
+      paintVbtn();
+    }
+    return;
+  }
   // 默认只在「模型同向出手」时出声。理由：
   //   纯位置 52.3%（没有方向优势）→ 趋势里反复喊，听着全是错的；
   //   模型出手 58.6%；两者同时 62.4%（10m 档，n=226，下界 55.92 只比平衡线高 0.36pp）。
@@ -1233,6 +1245,74 @@ function checkPos(pos) {
   speakLater(lineTxt);
   pushVoiceLog({ t: now, h: 0, p: pos, z, line: pp, kind: 'pos', brk, hitRate, reso, lag: 0, stale: wsLast ? now - wsLast : null, ...why });
   paintVbtn();
+}
+
+// ── 页面心跳 ────────────────────────────────────────────────────────────
+// 每 60 秒告诉服务端「我还在、语音什么状态、现价在哪」。
+// 这不是装饰：没有它，服务端永远答不出「刚才该响的那次，页面到底开着没有」，
+// 只能拿 K 线反推 —— 那是猜，不是查。
+// 静态托管上没有 /api/hb，失败就当没发生，绝不影响研判页本身。
+let hbGap = null;
+let hbTimer = null;
+
+function hbPayload() {
+  const p = {};
+  for (const h of HZS) if (shownP[h] != null) p[h] = Math.round(shownP[h] * 1000) / 1000;
+  return {
+    v: !S.cfg.voice ? 'muted' : voiceBlocked ? 'blocked' : voiceUnlocked ? 'on' : 'locked',
+    muted: !S.cfg.voice,
+    pos: livePos,
+    p,
+    hidden: document.visibilityState === 'hidden',
+  };
+}
+
+async function hbSend() {
+  try {
+    await fetch('/api/hb', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(hbPayload()),
+      keepalive: true,
+    });
+  } catch (e) { /* 没有后端：忽略 */ }
+}
+
+function renderGapBanner(g = hbGap) {
+  const el = $('bn-gap');
+  if (!el) return;
+  if (!g || !(g.min >= 30)) { el.className = 'banner warn'; return; }
+  const dur = g.min >= 120 ? (g.min / 60).toFixed(1) + ' 小时' : g.min + ' 分钟';
+  const at = new Date(g.from).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const ev = g.events && Number.isFinite(g.events.total) ? g.events.total : null;
+  // 「停了多久」和「漏了什么」必须一起说。只说前者像故障通告，
+  // 只说后者又不知道为什么 —— 两句都得在现场。
+  let msg = `页面停了 <b>${dur}</b>（${at} 之后没有心跳），这段时间任何提醒都不会响。`;
+  if (ev != null) {
+    msg += ev > 0
+      ? `期间行情贴住区间边界 <b>${ev} 次</b>，一次都没播。`
+      : '期间行情没有贴边，停着也没漏掉信号。';
+    if (g.events.partial) msg += '（更早那段超出 K 线范围，没算进来。）';
+  }
+  el.className = 'banner warn show';
+  el.innerHTML = msg;
+}
+
+async function hbInit() {
+  // 顺序很重要：先问「上次活着是什么时候」，再开始报活。
+  // 反过来就把旧时间戳覆盖掉了，永远看不到这一次错过了什么。
+  if (!/^https?:/.test(location.protocol)) return;
+  try {
+    const r = await fetch('/api/hb', { cache: 'no-store' });
+    const j = await r.json();
+    if (j && !j.alive && Number.isFinite(j.ageSec) && j.ageSec >= 1800) {
+      hbGap = (j.gap && j.gap.min >= 30) ? j.gap
+        : { from: j.at, to: Date.now(), min: Math.round(j.ageSec / 60), events: null };
+    }
+  } catch (e) { /* 没有后端：不提示 */ }
+  renderGapBanner();
+  hbSend();
+  hbTimer = setInterval(hbSend, 60000);
 }
 
 function paintVbtn() {
@@ -1337,9 +1417,14 @@ function paintVlog() {
       const top = x.z === 'top';
       // silent 是被闸门拦下的那种：价格到了边，但三档模型都没同向出手，所以只留一行账不出声。
       // 记录卡必须能看出这件事，否则用户会觉得「明明贴顶了却不提醒，是不是坏了」。
-      const gateTag = x.silent
-        ? '<span class="m">未播 · 模型没表态</span>'
-        : (x.reso != null ? `<span class="m">与 ${x.reso}m 共振</span>` : '');
+      // 静音是「想响但被人关了」，和「模型没表态」完全不是一回事 —— 标签必须分开写。
+      // 以前静音时 checkPos 直接 return，连这条记录都没有，于是记录卡一片空白：
+      // 「关了语音」和「功能坏了」在页面上长得一模一样。
+      const gateTag = x.muted
+        ? '<span class="m">未播 · 语音已关</span>'
+        : x.silent
+          ? '<span class="m">未播 · 模型没表态</span>'
+          : (x.reso != null ? `<span class="m">与 ${x.reso}m 共振</span>` : '');
       // brk 为 null = 行情还不够长，判不了是突破还是撞边，就别硬写「非信号」
       const brkTag = x.brk === true ? (top ? '创新高·延续' : '创新低·延续')
         : x.brk === false ? (top ? '区间顶·非信号' : '区间底·非信号')
@@ -2100,6 +2185,7 @@ paintVlog();
 renderAI();
 traderInit();
 connectWS();
+hbInit();
 tick();
 setInterval(tick, 20000);
 </script>
