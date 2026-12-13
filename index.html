@@ -392,7 +392,7 @@ button:focus:not(:focus-visible){outline:none}
   *,*:before,*:after{animation:none!important;transition:none!important}
 }
 </style>
-<!-- built 2026-12-13 06:16Z -->
+<!-- built 2026-12-13 10:41Z -->
 <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>
@@ -539,7 +539,7 @@ button:focus:not(:focus-visible){outline:none}
     纸面验证，不构成投资建议。赔付 0.8 时长期胜率需高于 <b>55.56%</b> 才能不亏。<br>
     结算价以交易所指数价为准；本页用币安现货收盘价代理，涨跌幅极小的边界情形可能判错，已用波动率闸门削减此类样本。
   </div>
-  <div class="build" id="buildtag">页面构建 2026-12-13 14:16　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
+  <div class="build" id="buildtag">页面构建 2026-12-13 18:41　·　页面和这里的时间对不上，就是浏览器缓存（⌘⇧R 强制刷新）</div>
 </div>
 
 <script>
@@ -555,7 +555,7 @@ const TRADER_SNAP = {"at":1796969876307,"ms":118104,"tokens":45134,"model":"deep
 // 速览快照：静态托管上没有 /api/ai/flash，构建时把最后一句烤进来。
 // 但速览的全部价值就是「刚刚」，所以它必须自报年龄：卡片上写「快照 · N 分钟前」，
 // 超过 2 小时转警告色，超过 6 小时构建阶段就根本不烤（宁可不出现，也不挂一句过期的话骗人）。
-const FLASH_SNAP = {"ok":true,"at":1797141826594,"text":"一小时仅涨0.09%，三档概率都缩在中间带，不出手。","tone":"flat","why":"定时","px":1488.67,"model":"deepseek-flash"};
+const FLASH_SNAP = {"ok":true,"at":1797158503872,"text":"一小时跌 1.06% 探到区间低位，三档概率都在中间带，不出手。","tone":"down","why":"定时","px":1472.83,"model":"deepseek-flash"};
 const HZS = Object.keys(MODELS).map(Number).sort((a, b) => a - b);
 const MF = HZS[0] ? MODELS[HZS[0]] : null;
 const NF = MF.names.length, NBIN = MF.nbin, BE = MF.breakEven, R = MF.payout;
@@ -850,7 +850,7 @@ setInterval(async () => {
 // 另外首次定位不播（刚打开页面就在区内不嚷），回中间区不播。
 const VOICE_HOLD = 3000;
 const VOICE_GAP = 90000;
-let zhVoice = null, voiceUnlocked = false, gestureUnlockedAt = 0;
+let zhVoice = null, voiceUnlocked = false;
 // 「解锁」以前是猜的：speak() 一调就置 true。可 speak() 只是把话交给引擎，
 // 引擎回一句 not-allowed（iOS 没手势、桌面没点过屏幕、没有输出设备都会这样）时，
 // 页面照样显示 🔊「已解锁」，横幅也不再提示 —— 这才是「有记录却没声音」最难查的一种：
@@ -931,12 +931,23 @@ function beep() {
 //   not-allowed  → 明确拒绝（静音开关、没有输出设备）
 //   什么都没有    → 被静默吞掉：浏览器还等着用户先点一下页面
 // 第三种最坑：徽标 🔒 和「从没试过」长得一样，看页面的人不知道该点还是该等。
-function probeVoice() {
+//
+// 传 say 就用**正常音量**念这句话。为什么需要：纯试探是 volume 0.01，
+// 用户点了页面什么都听不到，只能从徽标判断——那正是「点了没反应」的来源。
+// 点了就该听见一句「语音已开启」，这比任何徽标都直接。
+let lastProbeAt = 0;
+function probeVoice(say) {
   if (!SPEECH_OK) return;
+  const t = Date.now();
+  if (t - lastProbeAt < 4000) return;       // 连点页面别连环念
+  lastProbeAt = t;
   let settled = false;
   try {
-    const u = new SpeechSynthesisUtterance('语音');
-    u.volume = 0.01; u.rate = 2; u.lang = 'zh-CN';
+    const u = new SpeechSynthesisUtterance(say || '语音');
+    if (say) { u.volume = 1; u.rate = 1.15; }
+    else { u.volume = 0.01; u.rate = 2; }   // 纯试探：几乎听不见
+    u.lang = 'zh-CN';
+    if (zhVoice) u.voice = zhVoice;
     u.onstart = () => {
       settled = true;
       voiceSilent = false; voiceBlocked = false; voiceUnlocked = true;
@@ -964,15 +975,14 @@ function probeVoice() {
 // 解锁必须念一句「有内容」的话：空串在 iOS 上被当成没播，等于没解锁（旧版就是这么写的）。
 function unlockVoice() {
   setAudioSession();
-  gestureUnlockedAt = Date.now();
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC && !actx) actx = new AC();       // 手势里建，之后才 resume 得动
     if (actx && actx.state === 'suspended') actx.resume();
   } catch (e) {}
-  // 不再「点了就算解锁」。那和以前「speak() 一调就算解锁」是同一个错：
-  // 手势只提供了条件，能不能出声得引擎自己说。点一次就问一次，回执到了才亮 🔊。
-  if (!voiceUnlocked) probeVoice();
+  // 不再「点了就算解锁」。手势只提供了条件，能不能出声得引擎自己说：
+  // 点一次就念一句「语音已开启」，回执到了才亮 🔊，用户也真能听见。
+  if (!voiceUnlocked) probeVoice('语音已开启');
   paintVbtn();
   // 顺手申请屏幕常亮：这是唯一保证「有用户手势 + 页面在前台」的时机
   if (S.cfg.wake && wakeState !== 'on') requestWake();
@@ -1005,7 +1015,7 @@ function speakLater(text) {
         settled = true;
         voiceBlocked = false;
         voiceSilent = false;
-        if (!voiceUnlocked) { voiceUnlocked = true; gestureUnlockedAt = Date.now(); }
+        if (!voiceUnlocked) voiceUnlocked = true;
         clearMissed();
         paintVbtn();
       };
@@ -2181,13 +2191,21 @@ $('cfg-vhi').onchange = e => {
   save(); refreshDetail();
 };
 // 开关本身也是一次用户手势，正好用来解锁浏览器的语音权限。
-// 但解锁那一下不该顺手把语音关掉——所以 400ms 内的这一下只当解锁。
 $('vbtn').onclick = () => {
-  if (Date.now() - gestureUnlockedAt < 400) { paintVbtn(); return; }
-  S.cfg.voice = !S.cfg.voice;
-  save(); paintVbtn();
-  if (S.cfg.voice) speakLater('语音提醒已开启');
-  else { try { speechSynthesis.cancel(); } catch (e) {} }
+  // 按「用户此刻想要什么」分支，不用时间防抖。
+  // 以前是「400ms 内忽略点击」：pointerdown 先触发 unlockVoice 写下时间戳，
+  // click 紧接着被这条规则吞掉 —— 按钮怎么点都没反应，而且越点越像坏了。
+  //   静音 → 点一下就是开，并且要听见一句确认（不然又是「点了没反应」）
+  //   开着但没解锁 → 点一下就是解锁
+  //   开着且已解锁 → 点一下就是关
+  if (!S.cfg.voice) {
+    S.cfg.voice = true; save(); paintVbtn();
+    if (!voiceUnlocked) unlockVoice(); else probeVoice('语音提醒已开启');
+    return;
+  }
+  if (!voiceUnlocked) { unlockVoice(); return; }
+  S.cfg.voice = false; save(); paintVbtn();
+  try { speechSynthesis.cancel(); } catch (e) {}
 };
 
 setInterval(() => {
